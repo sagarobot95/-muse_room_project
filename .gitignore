@@ -1,0 +1,13 @@
+# Public repo: audio/video takes and secrets stay on the laptop.
+/recordings/*
+!/recordings/.gitkeep
+*.wav
+*.flac
+*.mp4
+*.mov
+.env
+*.key
+*.pem
+client_secret*.json
+token*.json
+__pycache__/

@@ -1,0 +1,18 @@
+# User service: starts muse_room when the Dell WD19 dock appears and stops it when the dock is unplugged.
+# Template: setup.sh fills in the @...@ values and installs it in ~/.config/systemd/user.
+# The dock is recognised by its built-in Ethernet adapter.
+[Unit]
+Description=muse_room studio mode (Dell WD19 dock)
+BindsTo=sys-subsystem-net-devices-@DOCK_IFACE@.device
+After=sys-subsystem-net-devices-@DOCK_IFACE@.device pipewire.service wireplumber.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=@PROJECT_DIR@/muse_room.sh start
+ExecStop=@PROJECT_DIR@/muse_room.sh stop
+TimeoutStartSec=90
+TimeoutStopSec=30
+
+[Install]
+WantedBy=sys-subsystem-net-devices-@DOCK_IFACE@.device
