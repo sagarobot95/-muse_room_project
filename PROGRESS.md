@@ -13,7 +13,7 @@ Where this file and the Google Doc disagree, this file wins. Do not edit the Goo
 - Commit and push only when the user asks.
 
 ## Status
-Current stage: Phase 1 started. The audio container and dock service work; channel strips are next.
+Current stage: Phase 1 started. The vocal chain is approved by the user. The guitar mix is approved too (electric to be rechecked with the Hologram on).
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -33,20 +33,32 @@ Current stage: Phase 1 started. The audio container and dock service work; chann
 - Acoustic guitar is assumed to be QC input 2 (user wrote "output 3"; confirm).
 - Amp will be loud; some bleed into the vocal mic is accepted. Vocal mic will be placed away from the amp.
 - X8 is powered by the USB-C cable from the dock.
+- X8 gain on inputs 3 and 4 stays as set: both reach about 0 dB on the loudest singing and hardest strum.
+- Headphones: X8 jack for a signal check before recording (usually not worn while recording), laptop jack for mixing.
+- X8 inputs 5/6 come from the QC and carry the acoustic guitar.
 - EP-133 splitter cable not owned yet; expected 2026-12-24.
 - Task handoff goes to Google Antigravity (user's subscription).
 - The studio agent will be Hambe, the user's own local assistant in `~/hambe` (Qwen4 through Colibri), not Qwen3/llama-server.
 - Everything is installed in Docker only. Never apt/pip install on the laptop itself for this project.
 
 ## How to run it
-- `./muse_room.sh start|stop|status|logs|carla|build` (`carla` opens the Carla window from the container).
+- `./muse_room.sh start|stop|status|logs|levels|guitar|test|carla|build`. `levels` shows every X8 input for 10 s.
+  `guitar acoustic|marshall|both` mutes the guitar not in use. `test` measures both chains with test signals (cuts the live
+  sound for about 20 s, so never during a take). `carla` opens an empty Carla window from the container; the vocal chain does not appear in it.
 - New laptop: follow `README.md`, then run `./setup.sh`.
 - `docker/audio/Dockerfile` is the audio image (Carla, LSP/x42/ZAM/Dragonfly plugins, IEM, ffmpeg). `compose.yaml` runs it.
 - `scripts/audio_boot.py` keeps the X8 on its 8-channel Pro Audio profile. Takes go in `recordings/`, Carla projects in `carla/`.
-- Host footprint: Docker images, plus `muse-room.service` and its enable link in `~/.config/systemd/user`, both written by
-  `setup.sh` from `systemd/muse-room.service.in`. No sudo, no udev rules.
+- `config/vocal.json` holds all vocal chain settings. Saved changes apply live; a broken file is ignored and logged.
+- `scripts/vocal_chain.py` hosts the chain with Carla's engine: X8 input 3 -> gate -> EQ -> compressor -> `muse_vocal_bus`, with
+  ducked plate reverb and filtered delay added. `scripts/pw.py` has shared PipeWire helpers.
+- The vocal bus plays in the laptop headphone jack only while headphones are detected there (`"headphones": "laptop"`), checked
+  every second. Never send it to the laptop speakers (feedback).
+- `trim` in `config/vocal.json` is -12 dB because the user keeps the X8 gain peaking near 0 dBFS. Do not ask to change that gain.
+- Host footprint: Docker images, plus `muse-room.service`, `muse-room-login.service` and their enable links in `~/.config/systemd/user`, both written by
+  `setup.sh` from the templates in `systemd/`. No sudo, no udev rules.
 - Auto-start: the user service follows the dock's Ethernet adapter, which `setup.sh` detects. It runs only while the user is logged in.
-- Remove auto-start: `systemctl --user disable --now muse-room.service`.
+- `muse-room-login.service` covers logging in with the dock already connected, which systemd's device trigger misses.
+- Remove auto-start: `systemctl --user disable --now muse-room.service muse-room-login.service`.
 
 ## Verified facts
 ### Laptop
@@ -89,9 +101,23 @@ Current stage: Phase 1 started. The audio container and dock service work; chann
 
 Inputs 1/2 are mic-level (max +1 dBV). Start with the EP-133 volume low and check for clipping.
 
+- Guitar tone is baked in at the source: acoustic on the QC; Marshall with the Hologram pedal and the amp's own overdrive.
+  The laptop only mixes guitars. Do not add amp sims, drive, compression or effects to them.
+- Vocal sound approved by the user: `config/presets/vocal-approved-2026-12-24.json`. Do not change it without asking.
+- Guitar mix approved by the user, both guitars: `config/presets/guitar-approved-2026-12-24.json`. Do not change it without asking.
+- `config/guitar.json` holds the guitar mix, applied live: `scripts/guitar_mix.py` does low cut and mud cut per guitar, level,
+  pan, on/off, then a dip of about 2 dB around 2.8 kHz while the voice sings (keyed from the vocal EQ) -> `muse_guitar_bus`.
+- `scripts/carla_host.py` is the engine both chains share. `scripts/measure.py` has the test helpers. The audio container
+  releases the locked block size when it stops, so stop it last.
+
 ## Open questions
-1. Is the acoustic guitar on QC input 2?
-2. Does the X8 stay out of POWER SAVE MODE with +48 V on inputs 3 and 4?
+1. Is the acoustic guitar on QC input 2? (X8 5/6 is confirmed as its destination.)
+2. Which cable is available to connect the EP-133 to the QC returns?
+3. Does the X8 stay out of POWER SAVE MODE for 10+ minutes with +48 V on inputs 3 and 4?
+
+## PROPOSED temporary EP-133 route, until the 3.5 mm splitter arrives (not tested)
+EP-133 -> QC Return 1 -> QC Out 2 -> X8 input 6, with the acoustic on QC Out 1 -> X8 input 5. Both mono, on separate channels.
+Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input blocks (1/4" TRS, 1 megohm).
 
 ## Design gaps to settle later
 - What starts, stops and saves a take, and how audio and video are aligned.
@@ -108,3 +134,35 @@ Inputs 1/2 are mic-level (max +1 dBV). Start with the EP-133 volume low and chec
   float recording inside the container worked; Carla window opened and connected to PipeWire. It logs one `newFrames > 0`
   assertion at startup, effect unknown. Physical dock unplug/replug NOT yet tested.
 - 2026-12-23: Added README.md and setup.sh so the project can move to another laptop. Repo published on GitHub.
+- 2026-12-24: Real dock test FAILED: dock connected before login, studio did not start. Added `muse-room-login.service`.
+  Started the studio through it by hand: healthy in 7 s. Plug, unplug and replug passed using a simulated network device.
+  A real login and a real replug with the fix are still to be tested.
+- 2026-12-24: Built the SM7dB vocal chain from the plan's values. `./muse_room.sh test`: all 13 checks passed (EQ within 0.5 dB
+  of the textbook curve, gate -40 dB, compressor as configured, slapback 110 ms). Compressor threshold, makeup, reverb and
+  delay levels are starting guesses, not in the plan: tune with the real voice. Not yet heard by a person.
+- 2026-12-24: X8 at first allowed phantom power on only one of inputs 3 and 4. User switched phantom off and on, and now both
+  can be on. Cause not confirmed. No USB dropout since. No mic signal on inputs 3 or 4 yet (peaks -79 and -77 dBFS in
+  `levels`). The 10-minute check for POWER SAVE MODE is still to do.
+- 2026-12-24: SM7dB on input 3 and AT2020 on input 4 connected, phantom on for both. Both give signal: over 19 s, in3 peaked
+  -21 dBFS and in4 -4.8 dBFS (sound source not controlled). Vocal gain still to be set to about -12 dBFS on the loudest singing.
+- 2026-12-24: Fixed `pw-dump` parsing in `scripts/pw.py`: it can print two JSON lists if the graph changes mid-dump.
+- 2026-12-24: Added input trim and jack-detected laptop headphone output. The jack output with real headphones is untested.
+- 2026-12-24: Headphone output did not connect: this laptop reports a plugged-in jack as "unknown" (and the speakers as "no").
+  Detection in `scripts/pw.py` now accepts that pair only. Links to the jack confirmed; unplugging not yet tested.
+- 2026-12-24: First feedback on the vocal by ear: phrase starts cut off; high notes robotic and thin; lows and lower mids are
+  liked, so leave those alone. Changed in response, NOT yet judged by the user: gate -56 dB / -20 dB reduction / 300 ms release,
+  compressor -20 dB, 2.5:1, 20/140 ms, 15 ms level window, makeup 3; +1.5 dB at 900 Hz; delay off. The cause of the robotic
+  sound is not measured: the 30 s diagnostic recording caught almost no singing. Earlier settings:
+  `config/presets/vocal-original-plan.json` (the 5 ms level window was in `scripts/vocal_chain.py`, not in that file).
+- 2026-12-24: Carla crashed (exit 139) when the PipeWire block size changed while it ran. `vocal_chain.py` now locks it to
+  256 (about 5 ms) while running and releases it on stop. The vocal container restarts itself after a crash (max 5 times).
+- 2026-12-24: User approved the vocal chain by ear after the retune.
+- 2026-12-24: Built the guitar mixer (container `muse-room-guitar`) and moved shared code out of `vocal_chain.py`. `./muse_room.sh
+  test`: all vocal and guitar checks passed. Tests now disconnect mics and headphones. Signal seen on in5/in6 (peaks -28/-29 dBFS,
+  playing not controlled). Levels (Marshall -14 dB, acoustic 0 dB) are starting guesses, not yet judged by ear.
+  Not built: the plan's 100 to 115 Hz low-cut shift while drums play, which needs the EP-133 connected.
+- 2026-12-24: User approved the acoustic mix by ear: do not change it without asking. Electric mix liked too, but high strings
+  muffled, upper mids low and Strat thump missing (Hologram off). Marshall EQ changed in response, NOT yet judged: low cut 100 -> 80 Hz,
+  mud cut -2.5 -> -1 dB, +2 dB at 2 kHz, +2.5 dB shelf from 5 kHz. Previous: `config/presets/guitar-before-strat-tweak-2026-12-24.json`.
+- 2026-12-24: `test_guitar.py` misread the quieter guitar by 1.2 dB once the levels differed; it now solves for both gains together.
+- 2026-12-24: User approved the electric mix by ear, also together with the vocal. Hologram was off.

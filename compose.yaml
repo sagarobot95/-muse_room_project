@@ -1,28 +1,56 @@
 # Everything runs in containers. The host only provides PipeWire (through its socket) and Docker.
 name: muse-room
+x-audio: &audio
+  image: muse-room-audio:local
+  user: "${MUSE_UID:-1000}:${MUSE_GID:-1000}"
+  network_mode: none
+  restart: "no"          # the dock decides when this runs, see systemd/
+  environment:
+    PIPEWIRE_RUNTIME_DIR: /run/pw
+    PYTHONUNBUFFERED: "1"
+    PYTHONDONTWRITEBYTECODE: "1"
+    VST_PATH: /usr/lib/x86_64-linux-gnu/iem-plugin-suite/vst   # where Carla finds the IEM plugins
+  ulimits:               # realtime audio priority, inside the container only
+    rtprio: 95
+    memlock: -1
+  volumes:
+    - ${MUSE_RUNTIME_DIR:-/run/user/1000}/pipewire-0:/run/pw/pipewire-0
+    - ./scripts:/work/scripts:ro
+    - ./config:/work/config:ro
+    - ./carla:/work/carla
+    - ./recordings:/work/recordings
+
 services:
-  audio:
-    image: muse-room-audio:local
+  audio:                 # keeps the X8 on 8 channels
+    <<: *audio
     build: ./docker/audio
     container_name: muse-room-audio
-    user: "${MUSE_UID:-1000}:${MUSE_GID:-1000}"
-    network_mode: none
-    restart: "no"          # the dock decides when this runs, see systemd/
-    init: false
-    environment:
-      PIPEWIRE_RUNTIME_DIR: /run/pw
-      PYTHONUNBUFFERED: "1"
-      VST_PATH: /usr/lib/x86_64-linux-gnu/iem-plugin-suite/vst   # where Carla finds the IEM plugins
-    ulimits:               # realtime audio priority, inside the container only
-      rtprio: 95
-      memlock: -1
-    volumes:
-      - ${MUSE_RUNTIME_DIR:-/run/user/1000}/pipewire-0:/run/pw/pipewire-0
-      - ./scripts:/work/scripts:ro
-      - ./carla:/work/carla
-      - ./recordings:/work/recordings
     healthcheck:
       test: ["CMD", "python3", "/work/scripts/audio_boot.py", "--check"]
       interval: 15s
       timeout: 10s
       start_period: 10s
+
+  vocal:                 # SM7dB vocal chain, settings in config/vocal.json
+    <<: *audio
+    container_name: muse-room-vocal
+    restart: on-failure:5            # come back by itself after a crash
+    command: ["python3", "/work/scripts/vocal_chain.py"]
+    depends_on: [audio]
+    healthcheck:
+      test: ["CMD", "python3", "/work/scripts/vocal_chain.py", "--check"]
+      interval: 15s
+      timeout: 10s
+      start_period: 15s
+
+  guitar:                # Marshall and acoustic mix, settings in config/guitar.json
+    <<: *audio
+    container_name: muse-room-guitar
+    restart: on-failure:5
+    command: ["python3", "/work/scripts/guitar_mix.py"]
+    depends_on: [audio]
+    healthcheck:
+      test: ["CMD", "python3", "/work/scripts/guitar_mix.py", "--check"]
+      interval: 15s
+      timeout: 10s
+      start_period: 15s

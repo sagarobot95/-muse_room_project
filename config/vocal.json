@@ -1,0 +1,23 @@
+{
+  "_help": "SM7dB vocal chain. Saved changes apply within a second or two. Levels in dB, times in ms, frequencies in Hz.",
+  "_trim": "Level change before the gate. The X8 gain peaks near 0 dBFS on the loudest singing; the chain is set up for -12.",
+  "_headphones": "laptop = hear the vocal bus in the laptop headphone jack, only while headphones are plugged in. off = never.",
+  "input": "in3",
+  "trim": -12,
+  "headphones": "laptop",
+  "gate": { "on": true, "threshold": -56, "attack": 1, "release": 300, "reduction": -20, "hysteresis": 6 },
+  "eq": {
+    "on": true,
+    "highpass": 90,
+    "bands": [
+      { "name": "boxiness cut", "type": "bell", "freq": 260, "gain": -3.5, "q": 2.5 },
+      { "name": "body on high notes", "type": "bell", "freq": 900, "gain": 1.5, "q": 1.2 },
+      { "name": "presence", "type": "bell", "freq": 3500, "gain": 1.5, "q": 1.8 },
+      { "name": "air", "type": "highshelf", "freq": 11000, "gain": 3.0, "q": 0.7 }
+    ]
+  },
+  "compressor": { "on": true, "threshold": -20, "ratio": 2.5, "attack": 20, "release": 140, "makeup": 3 },
+  "reverb": { "on": true, "level": -14, "predelay": 40, "decay_s": 1.9, "damping": 5500 },
+  "reverb_duck": { "on": true, "threshold": -32, "ratio": 4, "attack": 10, "release": 300 },
+  "delay": { "on": false, "level": -20, "mode": "slapback", "slapback_ms": 110, "bpm": 90, "lowcut": 300, "highcut": 3500 }
+}

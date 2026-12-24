@@ -38,9 +38,11 @@ echo "Building the images (the first time downloads the packages (image is about
 
 UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 mkdir -p "$UNITS"
-systemctl --user disable muse-room.service >/dev/null 2>&1 || true   # clears links to an older dock or folder
-rm -f "$UNITS/muse-room.service"
-sed -e "s|@DOCK_IFACE@|$IFACE|g" -e "s|@PROJECT_DIR@|$PWD|g" systemd/muse-room.service.in > "$UNITS/muse-room.service"
+for unit in muse-room.service muse-room-login.service; do
+  systemctl --user disable "$unit" >/dev/null 2>&1 || true   # clears links to an older dock or folder
+  rm -f "$UNITS/$unit"
+  sed -e "s|@DOCK_IFACE@|$IFACE|g" -e "s|@PROJECT_DIR@|$PWD|g" "systemd/$unit.in" > "$UNITS/$unit"
+done
 systemctl --user daemon-reload
-systemctl --user enable muse-room.service 2>/dev/null
+systemctl --user enable muse-room.service muse-room-login.service 2>/dev/null
 echo "Done. muse_room starts when the dock is connected. To start it now: ./muse_room.sh start"

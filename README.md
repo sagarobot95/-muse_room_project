@@ -31,19 +31,23 @@ The studio starts when the dock is connected and stops when it is unplugged, whi
 |---|---|
 | `./muse_room.sh start` / `stop` | Start or stop by hand |
 | `./muse_room.sh status` / `logs` | See whether it is healthy, and recent messages |
-| `./muse_room.sh carla` | Open the Carla mixer window |
+| `./muse_room.sh levels` | Show the level of every X8 input for 10 seconds |
+| `./muse_room.sh guitar acoustic\|marshall\|both` | Choose which guitars are in the mix; the other is muted |
+| `./muse_room.sh test` | Measure the vocal and guitar chains with test signals (cuts live sound for about 20 s) |
+| `./muse_room.sh carla` | Open an empty Carla window |
 | `./muse_room.sh build` | Rebuild after changing a Dockerfile |
 
-Turn off auto-start: `systemctl --user disable --now muse-room.service`
+Turn off auto-start: `systemctl --user disable --now muse-room.service muse-room-login.service`
 
 ## What is where
 | Path | Contents |
 |---|---|
 | `PROGRESS.md` | Decisions, verified facts, wiring, open questions, log |
 | `compose.yaml`, `docker/` | Containers |
+| `config/` | Sound settings. Edits to `vocal.json` and `guitar.json` apply live |
 | `scripts/` | Code that runs inside the containers |
 | `carla/` | Carla mixer projects |
-| `systemd/` | Template for dock auto-start |
+| `systemd/` | Templates for dock auto-start |
 | `recordings/` | Takes. **Not in git: back these up separately** |
 
 ## Not in this repo

@@ -2,22 +2,12 @@
 
 --check exits 0 only when PipeWire is reachable and the X8 shows an 8-channel source.
 """
-import json
 import signal
 import subprocess
 import sys
 import time
 
-X8 = "Portacapture_X8"
-
-
-def dump():
-    out = subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=8, check=True)
-    return json.loads(out.stdout)
-
-
-def props(obj):
-    return (obj.get("info") or {}).get("props") or {}
+from pw import X8, dump, lock_block_size, props
 
 
 def x8_card(objs):
@@ -56,7 +46,11 @@ def main():
             print(e)
             sys.exit(1)
 
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    def stop(*_):
+        lock_block_size(0)      # this container stops last, after the plugin chains
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, stop)
     last = None
     while True:
         try:

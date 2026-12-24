@@ -1,0 +1,13 @@
+# User service: covers logging in while the dock is already connected.
+# systemd only starts muse-room.service by itself when the dock appears during a session.
+# Template: setup.sh fills in the @...@ values and installs it in ~/.config/systemd/user.
+[Unit]
+Description=muse_room: start at login if the dock is already connected
+ConditionPathExists=/sys/class/net/@DOCK_IFACE@
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --user --no-block start muse-room.service
+
+[Install]
+WantedBy=default.target
