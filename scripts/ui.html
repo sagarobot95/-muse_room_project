@@ -26,7 +26,7 @@ li b{font-weight:600;overflow-wrap:anywhere}li small{color:var(--dim)}li .p{colo
 #remix{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}#rs{color:var(--dim);margin:10px 0;min-height:1.4em}.r{display:grid;grid-template-columns:120px 64px 1fr 80px;gap:12px;align-items:center;margin:10px 0}
 .r input{width:100%;padding:0;accent-color:#6cb2ff;height:28px}.r b{text-align:right;font-variant-numeric:tabular-nums}#save{margin-left:auto;background:#6cb2ff;color:#10151b;border-color:#6cb2ff;font-weight:600}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:20px;max-width:520px}dialog::backdrop{background:#000a}#share .row{margin:14px 0 0}#sw{background:#6cb2ff;color:#10151b;border-color:#6cb2ff;font-weight:600}#sm{color:var(--dim);min-height:1.4em;margin:12px 0}ol{margin:0;padding-left:22px}ol li{display:list-item;border:0;padding:3px 0}
-#edit{border-top:1px solid var(--line);margin:14px 0 0;padding-top:14px}#es,#eh{color:var(--dim)}#eh{margin:0 0 6px}#edit .r{grid-template-columns:120px 1fr 80px}#el input{width:92px;padding:6px 8px}#el label{display:flex;align-items:center;gap:6px}
+#vn{margin:12px 0 0}#vn small{color:var(--dim)}#edit{border-top:1px solid var(--line);margin:14px 0 0;padding-top:14px}#es,#eh{color:var(--dim)}#eh{margin:0 0 6px}#edit .r{grid-template-columns:120px 1fr 80px}#el input{width:92px;padding:6px 8px}#el label{display:flex;align-items:center;gap:6px}
 select{font:inherit;color:var(--text);background:#15171a;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 #space{border-top:1px solid var(--line);margin:14px 0;padding-top:14px}#ph{color:var(--dim)}#stage{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:center}#pad{width:100%;max-width:300px;touch-action:none;user-select:none}
 #stage .r{grid-template-columns:80px 1fr 110px}.ring{fill:#0e1012;stroke:var(--line);stroke-width:2}.head{fill:#5a626b}#pad text{fill:var(--dim);font-size:11px;text-anchor:middle}#pad text.s{text-anchor:start}#pad text.e{text-anchor:end}
@@ -40,7 +40,8 @@ select{font:inherit;color:var(--text);background:#15171a;border:1px solid var(--
 <section class="wide"><h2>Levels</h2><div id="meters"></div></section>
 <section class="wide" id="player" hidden><h2 id="pn"></h2><div class="track"><canvas id="wave" aria-hidden="true"></canvas><input type="range" id="seek" min="0" step="0.1" value="0" aria-label="Position in the take"></div>
 <div class="row pc"><button id="back">−10 s</button><button id="pp">Play</button><button id="fwd">+10 s</button><b id="pt"></b><button id="close">Close</button></div>
-<div id="remix" hidden><p id="rs" role="status"></p><div id="rows"></div><div id="edit" hidden><div class="row"><button id="et" aria-expanded="false">Trim and cut</button><small id="es"></small></div><div id="eb" hidden>
+<div id="remix" hidden><p id="rs" role="status"></p><div id="rows"></div><div class="row" id="vn" hidden><button id="vb" aria-pressed="false">Use today's voice sound</button><small>This take was recorded with an earlier voice sound.</small></div>
+<div id="edit" hidden><div class="row"><button id="et" aria-expanded="false">Trim and cut</button><small id="es"></small></div><div id="eb" hidden>
 <div class="row"><button id="e0">Start here</button><button id="e1">End here</button><button id="ec">Cut from here</button><button id="ex" hidden>Cancel cut</button><button id="ea">Put everything back</button></div><p id="eh"></p><ul id="el"></ul>
 <div class="r" id="f-fade_in"><span>Fade in</span><input type="range" min="0" max="10" step="0.5" aria-label="Fade in, seconds"><b></b></div><div class="r" id="f-fade_out"><span>Fade out</span><input type="range" min="0" max="10" step="0.5" aria-label="Fade out, seconds"><b></b></div></div></div>
 <div id="space" hidden><div class="row"><button id="d3" aria-pressed="false">3D for headphones</button><small id="ph"></small></div><div id="stage" hidden>
@@ -84,7 +85,7 @@ const label=(k,v)=>{const e=$("r-"+k),x=(v>0?"+":"")+v+" dB";e.querySelector("b"
 function change(s){if(s.space)s={space:{...pend.space,...s.space}};Object.assign(pend,s);if(!sendT)sendT=setTimeout(()=>{sendT=0;const s=pend;pend={};post("remix_set",{settings:s})},120)}
 function remix(r){$("remix").hidden=!r;if(!r)return;const s=r.settings||{};$("rs").textContent=r.failed?"This take could not be prepared for remixing.":!r.ready?"Preparing the separate tracks…":s.hear_original?"You are hearing the original mix.":r.saved?"Saved as "+r.saved.replace(/^[\d-]+_\d+_/,""):!r.same?"The mix was changed while this take was recorded, so the remix starts from the settings at its beginning.":"Move the sliders while it plays. 0 dB is the original level.";
  for(const[k]of RP){const e=$("r-"+k),v=s[k],l=k==="lift";e.hidden=!r.ready||(l?!r.can_lift:!v);if(e.hidden)continue;const i=e.querySelector("input"),b=e.querySelector("button"),n=l?v:v.db;if(Date.now()>rt){i.value=n;label(k,n)}i.disabled=s.hear_original;if(b){b.textContent=v.on?"On":"Off";b.setAttribute("aria-pressed",v.on);b.disabled=s.hear_original}}
- space(r,s);trim(r,s);
+ space(r,s);trim(r,s);$("vn").hidden=!r.ready||s.voice_now===undefined;$("vb").setAttribute("aria-pressed",!!s.voice_now);$("vb").disabled=!!s.hear_original;
  $("orig").setAttribute("aria-pressed",!!s.hear_original);for(const b of["orig","reset","save"])$(b).disabled=!r.ready;if(busy)$("save").disabled=true}
 const T=s=>clock(s)+"."+String(Math.floor(s*10+1e-6)%10),head=()=>+$("seek").value,cutsNow=()=>S.player.remix.settings.edit.cuts;let elShown="";
 const setCuts=c=>post("remix_set",{settings:{edit:{cuts:c}}});
@@ -110,6 +111,7 @@ function place(){const ks=RP.map(([k])=>k).filter(k=>loc[k]);if(!loc[sel])sel=ks
  for(const q in PF){const e=$("p-"+q),i=e.querySelector("input"),t=PF[q](loc[sel][q]);i.value=loc[sel][q];e.querySelector("b").textContent=t;i.setAttribute("aria-label",NAME[sel]+" "+e.querySelector("span").textContent);i.setAttribute("aria-valuetext",t)}}
 function put(q,v){rt=Date.now()+900;loc[sel]={...loc[sel],[q]:v};place();change({space:{[sel]:loc[sel]}})}
 for(const q in PF)$("p-"+q).querySelector("input").oninput=e=>put(q,+e.target.value);$("d3").onclick=()=>post("remix_set",{settings:{space:{on:!S.player.remix.settings.space.on}}});
+$("vb").onclick=()=>post("remix_set",{settings:{voice_now:!S.player.remix.settings.voice_now}});
 $("orig").onclick=()=>post("remix_set",{settings:{hear_original:!S.player.remix.settings.hear_original}});$("reset").onclick=()=>{rt=0;post("remix_set",{reset:true})};$("save").onclick=()=>post("remix_save");
 const go=at=>{at=Math.max(0,Math.min(+$("seek").max,at));$("seek").value=at;hold=Date.now()+400;post("seek",{at})};
 $("seek").oninput=()=>{drag=true;player()};$("seek").onchange=()=>{drag=false;go(+$("seek").value)};$("back").onclick=()=>go(+$("seek").value-10);$("fwd").onclick=()=>go(+$("seek").value+10);

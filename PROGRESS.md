@@ -280,3 +280,13 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
 - 2026-12-24: User asked for high quality export and for trim and cut that a video can follow later. Built both. Checks: kept parts equal the uncut mix,
   lengths exact to the sample, FLAC/M4A/AIFF bit-identical to the WAV, pictures at 24 to 30 fps stay within half a frame of the sound without drift.
   The start time was tested with a made-up capture only (20 ms off): check it on the first real recording with the X8.
+- 2026-12-25: User heard the mix on a (bass-heavy) Bluetooth speaker: guitar too quiet, while singing and overall. Measured in the files: the acoustic is
+  15 dB under the voice while singing. Made from their `take-mix2`, for them to compare: `take-mix3` (acoustic +6 dB) and `take-mix4` (also today's voice
+  sound). Not chosen yet. The live guitar level is NOT changed. Listening through the laptop's microphone does not work: it distorts.
+- 2026-12-25: Remix panel: "Use today's voice sound" rebuilds the voice of an older take with the current `config/vocal.json`; the reverb stays as recorded.
+  The 222806 take was recorded before the crisp sound was chosen, so its mixes had the old voice until now.
+- 2026-12-25: User prefers `take-mix3` in the speaker (stereo) version: acoustic +6 dB, voice as recorded. Heard on a small Bluetooth speaker, bone conduction
+  headphones and normal headphones: very clear, 3D mostly lost on headphones. Standard for Phase 3 videos: use
+  `mix_speakers.wav`, with the 3D mix only as an extra version labelled for headphones.
+- 2026-12-25: Live acoustic level 0 -> +6 dB, as in `take-mix3`. Not tested live yet (dock unplugged). Before: `config/presets/guitar-before-louder-acoustic-2026-12-25.json`.
+  TODO with the user: the same for the Marshall, once there is a take with real electric guitar.

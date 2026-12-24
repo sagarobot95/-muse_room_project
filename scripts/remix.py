@@ -47,6 +47,24 @@ def track(work, part, x):
     np.asarray(x, "<f4").tofile(f"{work}/{part}.raw")
 
 
+def voice_now(take, work, frames, then):
+    """The voice as today's settings in config/vocal.json make it, with the reverb of the recording. False when nothing differs."""
+    with open("/work/config/vocal.json") as f:
+        now = vocal_chain.parameters(json.load(f))
+    chain = ("muse_vox_gate", "muse_vox_eq", "muse_vox_comp")
+    if all(now[p] == then[p] for p in chain):
+        return False
+    made = []
+    for name, parameters in (("then", then), ("now", now)):
+        source = f"{take}/dry_vocal.wav"
+        for i, plugin in enumerate(chain):
+            through(vocal_chain.PLUGINS, plugin, parameters, source, f"{work}/{name}{i}.wav")
+            source = f"{work}/{name}{i}.wav"
+        made.append(read(source, 1, frames))
+    track(work, "voice_now", read(f"{take}/mix_vocal.wav", 2, frames) - made[0] + made[1])
+    return True
+
+
 def prepare(take, work):
     with open(f"{take}/settings_vocal.json") as f:
         voice = vocal_chain.parameters(json.load(f))
@@ -63,6 +81,7 @@ def prepare(take, work):
     if here("mix_vocal"):
         track(work, "voice", read(f"{take}/mix_vocal.wav", 2, frames))
         found.append("voice")
+    newer = dry is not None and "voice" in found and voice_now(take, work, frames, voice)
     key = None
     if dry is not None and c["vocal_pocket"]["on"]:         # the guitars dip a little while the voice sings
         through(vocal_chain.PLUGINS, "muse_vox_gate", voice, f"{take}/dry_vocal.wav", f"{work}/gate.wav")
@@ -96,7 +115,7 @@ def prepare(take, work):
         if f.endswith(".wav"):
             os.remove(f"{work}/{f}")
     original = {p: {"on": p == "voice" or bool(c[p]["on"]), "db": 0} for p in found}
-    info = {"frames": frames, "original": {**original, "lift": 0}, "can_lift": ride is not None, "can_3d": False, "same": True}
+    info = {"frames": frames, "original": {**original, "lift": 0}, "can_lift": ride is not None, "can_3d": False, "can_voice_now": newer, "same": True}
     with open(f"{work}/info.json", "w") as f:
         json.dump(info, f)
     # The mix may have been changed on the page while recording. Then the take's settings do not describe all of it.
@@ -129,6 +148,7 @@ class Mixer:
             self.info = json.load(f)
         self.frames = self.info["frames"]
         self.parts = {p: np.memmap(f"{work}/{p}.raw", "<f4", "r", shape=(self.frames, 2)) for p in PARTS if os.path.exists(f"{work}/{p}.raw")}
+        self.voice_now = np.memmap(f"{work}/voice_now.raw", "<f4", "r", shape=(self.frames, 2)) if self.info.get("can_voice_now") else None
         self.ride = np.memmap(f"{work}/ride.raw", "<f4", "r") if self.info["can_lift"] else None
         self.space = spatial.Space(f"{work}/ears.npy") if self.info.get("can_3d") else None
 
@@ -143,6 +163,8 @@ class Mixer:
             s = settings.get(p) or {}
             if not s.get("on"):
                 continue
+            if p == "voice" and settings.get("voice_now") and self.voice_now is not None:
+                x = self.voice_now
             y = x[a:b] * 10 ** (s["db"] / 20)
             if self.ride is not None and up and p in ("acoustic", "marshall"):
                 y = y * 10 ** (up * self.ride[a:b, None] / 20)
@@ -216,7 +238,7 @@ def save(work, new):
     with open(f"{new}/timeline.json", "w") as f:       # for cutting a video the same way, see edit.py
         json.dump({"source": s["source"], "source_started_unix": s.get("started"), "rate": RATE, "source_frames": m.frames, "frames": line.length, "keep": line.keep}, f, indent=2)
     with open(f"{new}/remix.json", "w") as f:
-        json.dump({"source": s["source"], "settings": {k: v for k, v in s.items() if k in PARTS + ("lift", "space", "edit")}}, f, indent=2)
+        json.dump({"source": s["source"], "settings": {k: v for k, v in s.items() if k in PARTS + ("lift", "space", "edit", "voice_now")}}, f, indent=2)
     with open(f"{new}/summary.txt", "w") as f:
         f.write("\n".join(lines) + "\n")
     with open(f"{new}/status", "w") as f:

@@ -11,7 +11,7 @@
     ] }
   },
   "acoustic": {
-    "on": false, "inputs": ["in5", "in6"], "level": 0, "pan": 0,
+    "on": false, "inputs": ["in5", "in6"], "level": 6, "pan": 0,
     "eq": { "on": true, "highpass": 100, "bands": [ { "name": "mud cut", "type": "bell", "freq": 270, "gain": -2.5, "q": 1.4 } ] }
   },
   "drums": { "on": true, "inputs": ["epL", "epR"], "level": -17, "pan": 0,

@@ -310,6 +310,8 @@ class Takes:
                 with open(f"{r['work']}/info.json") as f:
                     info = json.load(f)
                 start = {**info["original"], "lift": LIFT if info["can_lift"] else 0, "edit": edit.EMPTY}
+                if info["can_voice_now"]:
+                    start["voice_now"] = False
                 if info["can_3d"]:
                     start["space"] = {"on": False, **{p: spatial.SCENE[p] for p in PARTS if p in start}}
                 for k, v in (r["start"] or {}).items():
@@ -340,7 +342,7 @@ class Takes:
             s, new = json.loads(json.dumps(self.remix["settings"])), body.get("settings")
             number = lambda v, low, high: max(low, min(high, float(v))) if float(v) == float(v) else 0.0
             for k, v in new.items():
-                if k == "hear_original":
+                if k == "hear_original" or k == "voice_now" and k in s:
                     s[k] = bool(v)
                 elif k == "lift" and self.remix["info"]["can_lift"]:
                     s[k] = number(v, 0, 10)
