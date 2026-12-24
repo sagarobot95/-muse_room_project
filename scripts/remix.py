@@ -15,6 +15,7 @@ import sys
 
 import numpy as np
 
+import edit
 import guitar_mix
 import lift
 import pw
@@ -172,15 +173,17 @@ def play(work, at):
     sink = pw.laptop_headphones(pw.dump())
     if not sink:
         sys.exit("Plug headphones into the laptop first.")
-    pos = min(max(0, int(at * RATE)), m.frames)
+    cut = settings(work).get("edit")                            # the page starts playing again when this changes
+    line = edit.Timeline(m.frames, cut)
+    pos = line.result(min(max(0, int(at * RATE)), m.frames))
     p = subprocess.Popen(["pw-play", "--target", sink, "/dev/stdin"], stdin=subprocess.PIPE)
     before, turn = None, 1.0
     try:
-        p.stdin.write(wav_header(2, m.frames - pos, 32))
-        while pos < m.frames:
+        p.stdin.write(wav_header(2, line.length - pos, 32))
+        while pos < line.length:
             s = settings(work)
             s = m.info["original"] if s.get("hear_original") else s
-            x = m.block(pos, BLOCK, s, before)
+            x = line.render(lambda a, b: m.block(a, b - a, s, before), pos, BLOCK)
             turn = min(turn, CEILING / max(np.abs(x).max(), 1e-9))      # too loud: turn down and stay there
             p.stdin.write((x * turn).astype("<f4").tobytes())
             before, pos = s, pos + BLOCK
@@ -192,24 +195,28 @@ def play(work, at):
 
 def save(work, new):
     m, s = Mixer(work), settings(work)
-    starts = range(0, m.frames, CHUNK)
-    peak = max(np.abs(m.block(i, CHUNK, s)).max() for i in starts)
+    line = edit.Timeline(m.frames, s.get("edit"))
+    starts = range(0, line.length, CHUNK)
+    piece = lambda i, how: line.render(lambda a, b: m.block(a, b - a, how), i, CHUNK)
+    peak = max(np.abs(piece(i, s)).max() for i in starts)
     if peak < 1e-6:
         raise ValueError("everything is switched off")
     lower = min(1.0, CEILING / peak)
     in_3d = m.space is not None and (s.get("space") or {}).get("on")
     os.makedirs(new)
-    write_wav(f"{new}/mix.wav", m.frames, 2, 24, (m.block(i, CHUNK, s) * lower for i in starts))
-    lines = [f"length {m.frames // RATE // 60}:{m.frames / RATE % 60:04.1f}", f"{'mix':13} peak {db(peak * lower):6.1f} dB"]
+    write_wav(f"{new}/mix.wav", line.length, 2, 24, (piece(i, s) * lower for i in starts))
+    lines = [f"length {line.length // RATE // 60}:{line.length / RATE % 60:04.1f}", f"{'mix':13} peak {db(peak * lower):6.1f} dB"]
     if in_3d:                       # ear filters sound wrong on speakers, so those get the same mix in plain stereo
         plain = {**s, "space": None}
-        fit = min(1.0, CEILING / max(np.abs(m.block(i, CHUNK, plain)).max() for i in starts))
-        write_wav(f"{new}/mix_speakers.wav", m.frames, 2, 24, (m.block(i, CHUNK, plain) * fit for i in starts))
+        fit = min(1.0, CEILING / max(np.abs(piece(i, plain)).max() for i in starts))
+        write_wav(f"{new}/mix_speakers.wav", line.length, 2, 24, (piece(i, plain) * fit for i in starts))
         lines.append("mix.wav is 3D for headphones, mix_speakers.wav is plain stereo")
     if lower < 1:
         lines.append(f"turned down {-db(lower):.1f} dB to avoid clipping")
+    with open(f"{new}/timeline.json", "w") as f:       # for cutting a video the same way, see edit.py
+        json.dump({"source": s["source"], "source_started_unix": s.get("started"), "rate": RATE, "source_frames": m.frames, "frames": line.length, "keep": line.keep}, f, indent=2)
     with open(f"{new}/remix.json", "w") as f:
-        json.dump({"source": s["source"], "settings": {k: v for k, v in s.items() if k in PARTS + ("lift", "space")}}, f, indent=2)
+        json.dump({"source": s["source"], "settings": {k: v for k, v in s.items() if k in PARTS + ("lift", "space", "edit")}}, f, indent=2)
     with open(f"{new}/summary.txt", "w") as f:
         f.write("\n".join(lines) + "\n")
     with open(f"{new}/status", "w") as f:

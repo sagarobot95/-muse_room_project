@@ -31,7 +31,7 @@ The studio starts when the dock is connected and stops when it is unplugged, whi
 |---|---|
 | `./muse_room.sh start` / `stop` | Start or stop by hand |
 | `./muse_room.sh status` / `logs` | See whether it is healthy, and recent messages |
-| `./muse_room.sh ui` | Open the control page, http://127.0.0.1:8770: record, takes, remix, 3D mix, meters. Without the dock it starts the page only |
+| `./muse_room.sh ui` | Open the control page, http://127.0.0.1:8770: record, takes, remix, 3D mix, share, meters. Without the dock it starts the page only |
 | `./muse_room.sh levels` | Show the level of every X8 input for 10 seconds |
 | `./muse_room.sh guitar acoustic\|marshall\|both` | Choose which guitars are in the mix; the other is muted |
 | `./muse_room.sh drums on\|off\|up\|down` | Put the EP-133 (USB, firmware 2.5 or later) in the mix, mute it, or change its level by 2 dB |

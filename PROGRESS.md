@@ -19,7 +19,7 @@ Phase 1, left to do:
 2. TODO, postponed by the user: recheck the electric mix through the Marshall with the Hologram on. Waiting for the Hologram's power supply.
    Record a take with electric, drums and singing then: the only take left (222806) has no real electric guitar on it.
 3. Adaptive guitar low cut from the plan (100 -> 115 Hz while drums play): not built. Ask the user whether they want it.
-4. Rare audio dropouts (see log): decide on block size 512.
+4. DONE: block size 512 against the rare dropouts (see log).
 5. By hand: unplug the headphones during playback; 10+ minutes with +48 V on inputs 3 and 4; one full-length song (the user
    counts the 222806 take, 1:47).
 
@@ -133,8 +133,15 @@ Inputs 1/2 are mic-level (max +1 dBV). Start with the EP-133 volume low and chec
 - 3D mix for headphones, part of the remix panel: `scripts/spatial.py` places each track with ear filters measured from the IEM BinauralDecoder
   (7th order, through `scripts/vst2.py`, no Carla). Below 150 Hz stays mono. No room or reverb is added. Starting scene: `SCENE`.
   A 3D remix saves `mix.wav` (headphones) and `mix_speakers.wav` (the same mix in plain stereo, for speakers and social video).
+- Trim, cuts and fades: part of the remix panel, `scripts/edit.py`. The take is never changed; positions are always those of the original take.
+- **Video alignment** (for Phase 3): a saved mix has `timeline.json` with `keep`, the parts of the original take it uses, in samples at 48 kHz. Build the
+  picture from the same list: frame i of the result shows moment `Timeline.source(i / fps * 48000)` of the take. Takes recorded from now on also have
+  `timeline.json` with `started_unix` and `started_monotonic` (when sample 0 was made, about 0.05 s accurate); store the same clocks with the video, then
+  fine-tune by matching the camera's sound to the take. Takes from before have no start time: match those by sound only.
+- Share button per take: `scripts/share.py` makes WAV, FLAC, Apple Lossless and AIFF (exactly the mix, 24-bit) or `<name>.mp3` (and `<name>-speakers.mp3` for a 3D mix) in the take's folder, volume raised by one fixed
+  amount only. The page downloads it and opens WhatsApp Web; the user drops it into a chat, because WhatsApp Web accepts no file from another page.
 - Without the dock: `./muse_room.sh ui` starts the page alone. Listening and remixing work, recording does not.
-- Record with ffmpeg's JACK input, NOT `pw-record`: at the 256 block size pw-record lost 2 to 4 blocks in 50 s, ffmpeg none.
+- Record with ffmpeg's JACK input, NOT `pw-record`: at the 256 block size used then, pw-record lost 2 to 4 blocks in 50 s, ffmpeg none.
 - `./muse_room.sh drums on|off`: EP-133 stereo over USB (`epL`, `epR`), with a bass cut and `drums up|down` in 2 dB steps.
 
 ## Open questions
@@ -147,7 +154,7 @@ EP-133 -> QC Return 1 -> QC Out 2 -> X8 input 6, with the acoustic on QC Out 1 -
 Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input blocks (1/4" TRS, 1 megohm).
 
 ## Design gaps to settle later
-- How audio and video of a take are aligned. Starting a take from the phone.
+- Audio and video of a take: prepared, see "Video alignment" above; the camera side is not built. Starting a take from the phone.
 - Where tempo comes from for synced delays (EP-133 MIDI clock is a candidate).
 - True-peak limiter before the -14 LUFS export.
 - Hambe's Qwen4-35B exceeds 12 GB VRAM. Test it alongside live audio and video.
@@ -258,8 +265,18 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
   them at those moments, so a remix repairs them. Dropouts in the voice chain are NOT repaired: the remix uses the recorded `mix_vocal.wav`.
 - 2026-12-24: The user may pack the instruments away to clear space. Phase 2 can be built from recorded takes. The Marshall and Hologram check is
   postponed until the user finds the Hologram's power supply; it does not block Phase 2.
+- 2026-12-24: With the user's OK, block size 256 -> 512 (`BLOCK` in `scripts/pw.py`). Recording 12 tracks for 4 minutes each: at 256 the error counters
+  rose by 16 (X8) and 10 (recorder), at 512 by 0. All chain tests pass and a 17 s trial take reported no clicks. About 5 ms more delay per stage in the
+  laptop headphones; the X8's own jack is not affected. To go back: set 256, then restart vocal, guitar and ui together, never while they run.
+- 2026-12-24: Fixed the recorder's click report: ffmpeg shortened repeated xrun messages, so only the first was counted. The 222806 take had 4, not 1.
 - 2026-12-24: The user switched the page from acoustic to Marshall. The trial take `231224_buffer-trial` contains some of their electric playing.
 - 2026-12-24: X8 stayed connected 45+ minutes with both phantom-powered mics on. Dock unplugged for real: the studio stopped cleanly.
 - 2026-12-24: Built the 3D mix in the remix panel. Checks: output equals the IEM plugins within -128 dB in 7 directions; every instrument stays within
   about 1 dB of its loudness; with 3D off the remix is unchanged; clicked, dragged and saved in Chrome without errors. NOT tested: listening on
   headphones (none plugged in), 3D during live playing (not built), a take near 30 minutes.
+- 2026-12-24: User likes the 3D mix most and saved their own version as `take-mix2`. Pushed the 3D work (`3ea2397`). The block size change and the
+  click-report fix followed in the next commit.
+- 2026-12-24: Built the Share button. Checked in Chrome up to opening WhatsApp Web; sending a file in WhatsApp itself is not tested.
+- 2026-12-24: User asked for high quality export and for trim and cut that a video can follow later. Built both. Checks: kept parts equal the uncut mix,
+  lengths exact to the sample, FLAC/M4A/AIFF bit-identical to the WAV, pictures at 24 to 30 fps stay within half a frame of the sound without drift.
+  The start time was tested with a made-up capture only (20 ms off): check it on the first real recording with the X8.

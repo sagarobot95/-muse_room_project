@@ -83,7 +83,16 @@ def dropouts(folder):
         return sum("xrun" in line.lower() or "overrun" in line.lower() for line in f)
 
 
-def split(folder, capture, events):
+def note_start(capture, clock):
+    """Keeps the best estimate of when the first captured frame was made. Writing to disk only ever makes it look later."""
+    frames = os.path.getsize(capture) / (4 * CHANNELS)
+    now, mono = time.time(), time.monotonic()
+    if frames > RATE:
+        clock["unix"] = min(clock.get("unix", now), now - frames / RATE)
+        clock["monotonic"] = min(clock.get("monotonic", mono), mono - frames / RATE)
+
+
+def split(folder, capture, events, clock={}):
     with open(capture, "rb") as f:
         start = f.read(4096).index(b"data") + 8
     frames = (os.path.getsize(capture) - start) // (4 * CHANNELS)
@@ -99,6 +108,8 @@ def split(folder, capture, events):
     frames = len(a)
     if not frames:
         raise RuntimeError("the take is empty")
+    with open(f"{folder}/timeline.json", "w") as f:       # when frame 0 of every track was made, to line up a video. Good to about 0.05 s
+        json.dump({"rate": RATE, "frames": frames, **{"started_" + k: round(v + lead / RATE, 3) for k, v in clock.items()}}, f, indent=2)
     parts = [slice(s, s + CHUNK) for s in range(0, frames, CHUNK)]
     peak = np.max([np.abs(a[p]).max(0) for p in parts], 0)
     mix = lambda p: np.asarray(a[p][:, 8:10], "f8") + a[p][:, 10:12]
@@ -130,9 +141,11 @@ def main(folder):
     signal.signal(signal.SIGTERM, lambda *_: stop.append("stopped"))
     signal.signal(signal.SIGINT, lambda *_: stop.append("stopped"))
     capture, events, begun, broken, told, seen, drums = f"{folder}/capture.wav", [], None, False, False, 0, False
+    clock = {}
+    # repeat+info: otherwise ffmpeg shortens repeated xrun messages and dropouts() misses all but the first.
     # Not pw-record: in a 50 s comparison it lost two to four 5 ms blocks, and ffmpeg's JACK input lost none.
     log = open(f"{folder}/recorder.log", "w")
-    rec = subprocess.Popen(["chrt", "-f", "50", "ffmpeg", "-hide_banner", "-nostats", "-f", "jack", "-channels", str(CHANNELS),
+    rec = subprocess.Popen(["chrt", "-f", "50", "ffmpeg", "-hide_banner", "-nostats", "-loglevel", "repeat+info", "-f", "jack", "-channels", str(CHANNELS),
                             "-i", "muse_take", "-c:a", "pcm_f32le", capture],
                            stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
     first = time.monotonic()
@@ -152,6 +165,8 @@ def main(folder):
             elif begun is not None and lost and not broken:
                 events.append(f"a track was disconnected about {now - begun:.0f} s into the take")
             broken = lost
+            if begun is not None:
+                note_start(capture, clock)
             if begun is not None and not told and now - begun > 1.5:
                 off = switched_off(capture)
                 with open(f"{folder}/settings_guitar.json") as f:
@@ -187,7 +202,7 @@ def main(folder):
     status("saving")
     log.close()
     try:
-        lines = split(folder, capture, events)
+        lines = split(folder, capture, events, clock)
     except Exception as e:
         status(f"failed: {e}. The full recording is kept in capture.wav")
         raise

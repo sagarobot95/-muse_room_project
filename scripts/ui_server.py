@@ -16,11 +16,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
+import edit
 import pw
 import spatial
 from recorder import RATE
 
 PARTS = ("voice", "acoustic", "marshall", "drums")          # as in remix.py
+VERSIONS = {"mix": "", "mix_speakers": "-speakers"}         # files of a take that can be shared, and the ending of their MP3
+FORMATS = {"mp3": "audio/mpeg", "wav": "audio/wav", "flac": "audio/flac", "m4a": "audio/mp4", "aiff": "audio/aiff"}
 LIFT = 5                        # dB the guitar rises while the voice is silent, chosen by the user; the start of every new remix
 
 PORT = 8770
@@ -95,6 +98,7 @@ class Takes:
         self.lock, self.process, self.folder, self.begun = threading.Lock(), None, None, None
         self.play_lock, self.player, self.waves = threading.RLock(), None, {}
         self.remix = None
+        self.share_lock = threading.Lock()
 
     def status(self, folder):
         try:
@@ -161,7 +165,8 @@ class Takes:
             if s != "saved":
                 problems.append(s if s.startswith("failed") else "interrupted before it was saved")
             out.append({"name": d, "length": lines[0][7:] if lines else "", "problems": problems,
-                        "playable": os.path.exists(f"{TAKES}/{d}/mix.wav") and s == "saved", "remixable": bool(s == "saved" and self.source(d))})
+                        "playable": os.path.exists(f"{TAKES}/{d}/mix.wav") and s == "saved", "remixable": bool(s == "saved" and self.source(d)),
+                        "in_3d": os.path.exists(f"{TAKES}/{d}/mix_speakers.wav")})
         return out
 
     # The player: self.player is None or {name, length, at, process, since}. "at" is the position where playing started or paused.
@@ -182,8 +187,9 @@ class Takes:
             self.halt()
             if at is not None:
                 self.player["at"] = self.clamp(at)
-            if self.player["at"] >= self.player["length"] - 0.1:
+            if self.at_end():
                 self.player["at"] = 0.0
+            self.player["at"] = self.after_cut(self.player["at"])
             command = ["play.py", f"{TAKES}/{self.player['name']}/mix.wav"]
             if self.remix:
                 if not self.remix_ready():
@@ -202,7 +208,24 @@ class Takes:
     def position(self):
         p = self.player
         # Starting the sound takes about 0.4 s.
-        return self.clamp(p["at"] + max(0, time.monotonic() - p["since"] - 0.4)) if p["process"] else p["at"]
+        if not p["process"]:
+            return p["at"]
+        gone = max(0, time.monotonic() - p["since"] - 0.4)
+        t = self.timeline()
+        return self.clamp(t.source(t.result(p["at"] * RATE) + gone * RATE) / RATE if t else p["at"] + gone)
+
+    def timeline(self):
+        """The cuts of the open remix, or None. Positions on the page are always those of the original take."""
+        r = self.remix
+        return edit.Timeline(r["info"]["frames"], r["settings"].get("edit")) if r and r["settings"] else None
+
+    def after_cut(self, at):
+        t = self.timeline()
+        return t.source(t.result(at * RATE)) / RATE if t else at
+
+    def at_end(self):
+        t, at = self.timeline(), self.player["at"]
+        return t.result(at * RATE) >= t.length - 0.1 * RATE if t else at >= self.player["length"] - 0.1
 
     def halt(self):
         """Stop the sound, keep the position."""
@@ -227,7 +250,7 @@ class Takes:
             self.clamp(at)
             self.halt()
             self.player["at"] = self.clamp(at)
-            going = going and self.player["at"] < self.player["length"] - 0.1       # dragged to the end: stay there
+            going = going and not self.at_end()       # dragged to the end: stay there
         if going:
             self.play()
 
@@ -270,7 +293,12 @@ class Takes:
             p = subprocess.Popen(["nice", "-n", "19", sys.executable, "/work/scripts/remix.py", "prepare", f"{TAKES}/{source}", work],
                                  start_new_session=True, stdout=log, stderr=log)
             log.close()
-            self.remix = {"source": source, "start": saved, "work": work, "process": p, "settings": None, "info": None, "saved": None, "failed": False}
+            try:
+                with open(f"{TAKES}/{source}/timeline.json") as f:
+                    started = json.load(f).get("started_unix")
+            except (OSError, ValueError):
+                started = None          # recorded before start times were kept
+            self.remix = {"source": source, "started": started, "start": saved, "work": work, "process": p, "settings": None, "info": None, "saved": None, "failed": False}
             self.player = {"name": source, "length": (os.path.getsize(f"{TAKES}/{source}/mix.wav") - 44) / 6 / RATE, "at": 0.0, "process": None, "since": 0}
 
     def remix_ready(self):
@@ -281,7 +309,7 @@ class Takes:
                     raise ValueError(f"exit code {r['process'].returncode}")
                 with open(f"{r['work']}/info.json") as f:
                     info = json.load(f)
-                start = {**info["original"], "lift": LIFT if info["can_lift"] else 0}
+                start = {**info["original"], "lift": LIFT if info["can_lift"] else 0, "edit": edit.EMPTY}
                 if info["can_3d"]:
                     start["space"] = {"on": False, **{p: spatial.SCENE[p] for p in PARTS if p in start}}
                 for k, v in (r["start"] or {}).items():
@@ -299,7 +327,7 @@ class Takes:
     def write_remix(self, s):
         path = f"{self.remix['work']}/settings.json"
         with open(path + ".tmp", "w") as f:
-            json.dump({**s, "source": self.remix["source"]}, f)
+            json.dump({**s, "source": self.remix["source"], "started": self.remix["started"]}, f)
         os.replace(path + ".tmp", path)
         self.remix["settings"] = s
 
@@ -308,7 +336,7 @@ class Takes:
             if not self.remix or not self.remix_ready():
                 raise Refused("The remix is not ready yet.")
             if body.get("reset"):
-                return self.write_remix({**self.remix["first"], "hear_original": False})
+                return self.replay({**self.remix["first"], "hear_original": False})
             s, new = json.loads(json.dumps(self.remix["settings"])), body.get("settings")
             number = lambda v, low, high: max(low, min(high, float(v))) if float(v) == float(v) else 0.0
             for k, v in new.items():
@@ -324,7 +352,25 @@ class Takes:
                             s[k][p] = {a: number(place.get(a, s[k][p][a]), *spatial.LIMITS[a]) for a in spatial.LIMITS}
                 elif k in PARTS and k in s:
                     s[k] = {"on": bool(v.get("on", s[k]["on"])), "db": number(v.get("db", s[k]["db"]), -20, 12)}
-            self.write_remix(s)
+                elif k == "edit":
+                    seconds = self.remix["info"]["frames"] / RATE
+                    if len(v.get("cuts", [])) > 100:
+                        raise Refused("That is too many cuts.")
+                    try:
+                        cuts = edit.clean(v.get("cuts", s[k]["cuts"]), seconds)
+                    except ValueError as e:
+                        raise Refused(str(e))
+                    s[k] = {"cuts": cuts, **{f: number(v.get(f, s[k][f]), 0, 10) for f in ("fade_in", "fade_out")}}
+            self.replay(s)
+
+    def replay(self, s):
+        """Apply settings. The player follows all of them by itself, except cuts and fades: for those it starts again where it was."""
+        going = self.playing() and s["edit"] != self.remix["settings"]["edit"]
+        if going:
+            self.halt()
+        self.write_remix(s)
+        if going and not self.at_end():
+            self.play()
 
     def save_remix(self):
         with self.play_lock:
@@ -376,6 +422,26 @@ class Takes:
                 self.stop_playing()
             shutil.rmtree(folder)
             self.waves.pop(name, None)
+
+    def share(self, name, version, kind):
+        """(path, file name) of a take in one format, made when it does not exist yet."""
+        folder = f"{TAKES}/{name}"
+        if (version not in VERSIONS or kind not in FORMATS or not re.fullmatch(r"[A-Za-z0-9_-]+", name) or not os.path.exists(f"{folder}/{version}.wav")
+                or self.status(folder) != "saved"):
+            raise Refused("There is no finished take with that name.")
+        song = re.sub(r"^\d{4}-\d\d-\d\d_\d{6}_", "", name)
+        title = f"{song}{VERSIONS[version]}.{kind}"
+        path = f"{folder}/{title}" if kind != "wav" else f"{folder}/{version}.wav"          # the mix itself is a 24-bit WAV
+        with self.share_lock:
+            if self.running():
+                raise Refused("Stop the recording first.")
+            if not os.path.exists(path):
+                r = subprocess.run(["nice", "-n", "10", sys.executable, "/work/scripts/share.py", f"{folder}/{version}.wav", path],
+                                   capture_output=True, text=True)
+                if r.returncode:
+                    print("share:", r.stderr[-1500:])
+                    raise Refused("The file could not be made.")
+        return path, title
 
     def wave(self, name):
         """600 peak values between 0 and 1 for drawing the take."""
@@ -459,11 +525,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def reply(self, code, body, kind="application/json"):
-        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+    def reply(self, code, body, kind="application/json", more={}):
+        """body: bytes, something for JSON, or the size of data that the caller sends itself."""
+        data = b"" if isinstance(body, int) else body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
-        for k, v in (("Content-Type", kind), ("Content-Length", str(len(data))), ("Cache-Control", "no-store"),
-                     ("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff")):
+        for k, v in (("Content-Type", kind), ("Content-Length", str(body if isinstance(body, int) else len(data))), ("Cache-Control", "no-store"),
+                     ("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"), *more.items()):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
@@ -481,6 +548,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, f.read(), "text/html; charset=utf-8")
             elif self.path.startswith("/api/wave/"):
                 self.reply(200, takes.wave(self.path.removeprefix("/api/wave/")))
+            elif m := re.fullmatch(r"/api/(prepare|file)/([A-Za-z0-9_-]+)/([a-z_]+)/([a-z0-9]+)", self.path):
+                path, title = takes.share(*m.groups()[1:])
+                size = os.path.getsize(path)
+                if m[1] == "prepare":
+                    return self.reply(200, {"file": title, "size": size})
+                self.reply(200, size, FORMATS[m[4]], {"Content-Disposition": f'attachment; filename="{title}"'})
+                with open(path, "rb") as f:         # in pieces: a long WAV is hundreds of MB
+                    shutil.copyfileobj(f, self.wfile, 1 << 20)
             elif self.path == "/api/state":
                 self.reply(200, state())
             else:

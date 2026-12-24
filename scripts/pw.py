@@ -9,7 +9,7 @@ X8_CHANNEL = {"mixL": 0, "mixR": 1, "in1": 2, "in2": 3, "in3": 4, "in4": 5, "in5
 
 # Audio block size while the studio runs: about 5 ms instead of the desktop's usual 21, so the voice lags less in the
 # headphones. It stays locked until the audio container stops, because Carla crashed when it changed while running.
-BLOCK = 256
+BLOCK = 512
 
 
 def lock_block_size(size):
