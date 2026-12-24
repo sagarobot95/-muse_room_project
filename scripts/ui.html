@@ -18,7 +18,7 @@ input{font:inherit;color:var(--text);background:#15171a;border:1px solid var(--l
 .bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .12s linear}.bar i.hot{background:var(--hot)}.bar i.clip{background:var(--rec)}
 .v{font-size:14px;text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}.v.bad{color:var(--hot);font-weight:600}
 ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}li:first-child{border:0}
-li b{font-weight:600;overflow-wrap:anywhere}li small{color:var(--dim)}li .p{color:var(--hot);width:100%;font-size:14px}li button{margin-left:auto}
+li b{font-weight:600;overflow-wrap:anywhere}li small{color:var(--dim)}li .p{color:var(--hot);width:100%;font-size:14px}li button{margin-left:auto}li button+button{margin-left:0}.del{color:var(--dim)}.del[data-sure]{background:var(--rec);border-color:var(--rec);color:#fff;font-weight:600}
 [hidden]{display:none!important}.track{position:relative;height:84px}.track canvas{width:100%;height:100%;display:block;background:#0e1012;border-radius:8px}
 #seek{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
 #seek::-webkit-slider-thumb{-webkit-appearance:none;width:3px;height:84px;background:#fff;border-radius:2px}#seek::-moz-range-thumb{width:3px;height:84px;background:#fff;border:0;border-radius:2px}
@@ -31,9 +31,9 @@ li b{font-weight:600;overflow-wrap:anywhere}li small{color:var(--dim)}li .p{colo
 <section class="wide"><h2>Levels</h2><div id="meters"></div></section>
 <section class="wide" id="player" hidden><h2 id="pn"></h2><div class="track"><canvas id="wave" aria-hidden="true"></canvas><input type="range" id="seek" min="0" step="0.1" value="0" aria-label="Position in the take"></div>
 <div class="row pc"><button id="back">−10 s</button><button id="pp">Play</button><button id="fwd">+10 s</button><b id="pt"></b><button id="close">Close</button></div></section>
-<section><h2>Mix</h2><div class="row" id="guitar"><span>Guitar</span><button data-v="acoustic">Acoustic</button><button data-v="marshall">Marshall</button><button data-v="both">Both</button></div>
+<section class="wide"><h2>Mix</h2><div class="row" id="guitar"><span>Guitar</span><button data-v="acoustic">Acoustic</button><button data-v="marshall">Marshall</button><button data-v="both">Both</button></div>
 <div class="row"><span>Drums</span><button id="drums">On</button><button id="down" aria-label="Drums quieter">−</button><b id="dl"></b><button id="up" aria-label="Drums louder">+</button></div></section>
-<section><h2>Takes</h2><ul id="takes"></ul></section>
+<section class="wide"><h2>Takes</h2><ul id="takes"></ul></section>
 </main><script>
 const $=i=>document.getElementById(i),M=[["Voice",["voice"],1],["Marshall",["marshall"],1],["Acoustic",["acousticL","acousticR"],1],["Drums",["drumsL","drumsR"],0],["Full mix",["mix"],0]];
 let S=null,busy=false,note="",noteUntil=0;
@@ -63,6 +63,8 @@ let shown="";function takes(){const k=JSON.stringify([S.takes,S.player&&S.player
  if(!S.takes.length){u.textContent="No takes yet.";return}
  for(const t of S.takes){const li=document.createElement("li"),p=/^(\d+-\d+-\d+)_(\d\d)(\d\d)\d\d_(.*)$/.exec(t.name),b=document.createElement("b"),s=document.createElement("small");b.textContent=p?p[4]:t.name;s.textContent=(p?`${p[1]} ${p[2]}:${p[3]}`:"")+(t.length?" · "+t.length:"");li.append(b,s);
   if(t.playable){const x=document.createElement("button"),on=S.player&&S.player.playing&&S.player.name===t.name;x.textContent=on?"Pause":"Play";x.disabled=S.take.state!=="idle";x.onclick=()=>on?post("pause"):post("play",{name:t.name});li.append(x)}
+  const del=document.createElement("button");del.textContent="Delete";del.className="del";del.disabled=S.take.state!=="idle";del.setAttribute("aria-label","Delete "+t.name);
+  del.onclick=()=>{if(del.dataset.sure){post("delete",{name:t.name});return}del.dataset.sure=1;del.textContent="Delete for good?";setTimeout(()=>{delete del.dataset.sure;del.textContent="Delete"},4000)};li.append(del);
   if(t.problems.length){const d=document.createElement("div");d.className="p";d.textContent=t.problems.join(" · ");li.append(d)}u.append(li)}}
 $("go").onclick=()=>S.take.state==="recording"?post("stop"):post("record",{name:$("name").value});
 document.querySelectorAll("#guitar button").forEach(b=>b.onclick=()=>post("guitar",{value:b.dataset.v}));

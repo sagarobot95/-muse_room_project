@@ -14,7 +14,7 @@
     "on": true, "inputs": ["in5", "in6"], "level": 0, "pan": 0,
     "eq": { "on": true, "highpass": 100, "bands": [ { "name": "mud cut", "type": "bell", "freq": 270, "gain": -2.5, "q": 1.4 } ] }
   },
-  "drums": { "on": true, "inputs": ["epL", "epR"], "level": -21, "pan": 0,
+  "drums": { "on": true, "inputs": ["epL", "epR"], "level": -17, "pan": 0,
     "eq": { "on": true, "highpass": 40, "bands": [ { "name": "sub cut", "type": "lowshelf", "freq": 90, "gain": -6, "q": 0.7 } ] }
   },
   "vocal_pocket": { "on": true, "depth": 2, "from": 2300, "to": 3300, "threshold": -35, "attack": 20, "release": 250 }

@@ -5,6 +5,7 @@ Only this laptop can reach it: Docker publishes the port on 127.0.0.1, and reque
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -235,6 +236,20 @@ class Takes:
                 self.halt()
             return {"name": self.player["name"], "length": round(self.player["length"], 1), "position": round(self.position(), 1), "playing": self.playing()}
 
+    def delete(self, name):
+        """Removes a take for good. The page asks twice before calling this."""
+        with self.lock, self.play_lock:
+            folder = f"{TAKES}/{name}"
+            if not re.fullmatch(r"\d{4}-\d\d-\d\d_\d{6}_[A-Za-z0-9_-]+", name) or os.path.islink(folder) or not os.path.isdir(folder):
+                raise Refused("There is no take with that name.")
+            if self.running() and self.folder == folder:
+                raise Refused("This take is still being recorded or saved.")
+            if self.player and self.player["name"] == name:
+                self.halt()
+                self.player = None
+            shutil.rmtree(folder)
+            self.waves.pop(name, None)
+
     def wave(self, name):
         """600 peak values between 0 and 1 for drawing the take."""
         if not re.fullmatch(r"[A-Za-z0-9_-]+", name) or not os.path.exists(f"{TAKES}/{name}/mix.wav"):
@@ -277,6 +292,8 @@ def act(what, body):
         takes.stop()
     elif what == "play":
         takes.play(str(body.get("name") or ""), body.get("at"))
+    elif what == "delete":
+        takes.delete(str(body.get("name") or ""))
     elif what == "pause":
         takes.pause()
     elif what == "seek":

@@ -13,8 +13,13 @@ Where this file and the Google Doc disagree, this file wins. Do not edit the Goo
 - Commit and push only when the user asks.
 
 ## Status
-Current stage: Phase 1 started. The vocal chain is approved by the user. The guitar mix is approved too (electric to be rechecked with the Hologram on).
-The take recorder works. Next: a real take by the user, EP-133 drums, then Phase 2.
+Current stage: Phase 1 nearly done. Built and working: vocal chain, guitar mix, USB drums, recorder, control page with player.
+Phase 1, left to do:
+1. Real auto-start test: undock/redock, and a login with the dock connected (only simulated so far).
+2. Recheck the electric mix with the Hologram on.
+3. Adaptive guitar low cut from the plan (100 -> 115 Hz while drums play): not built. Ask the user whether they want it.
+4. Rare audio dropouts (see log): decide on block size 512.
+5. By hand: unplug the headphones during playback; 10+ minutes with +48 V on inputs 3 and 4; one full-length song.
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -107,7 +112,7 @@ Inputs 1/2 are mic-level (max +1 dBV). Start with the EP-133 volume low and chec
 
 - Guitar tone is baked in at the source: acoustic on the QC; Marshall with the Hologram pedal and the amp's own overdrive.
   The laptop only mixes guitars. Do not add amp sims, drive, compression or effects to them.
-- Vocal sound approved by the user: `config/presets/vocal-approved-2026-12-24.json`. Do not change it without asking.
+- Vocal sound approved by the user: `config/presets/vocal-crisp-approved-2026-12-24.json`. Do not change it without asking.
 - Guitar mix approved by the user, both guitars: `config/presets/guitar-approved-2026-12-24.json`. Do not change it without asking.
 - `config/guitar.json` holds the guitar mix, applied live: `scripts/guitar_mix.py` does low cut and mud cut per guitar, level,
   pan, on/off, then a dip of about 2 dB around 2.8 kHz while the voice sings (keyed from the vocal EQ) -> `muse_guitar_bus`.
@@ -217,3 +222,17 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
 - 2026-12-24: With the user's OK, vocal gate reduction -20 -> -10 dB for more natural word starts and endings. Nothing else in the vocal chain
   changed. Not yet judged by ear; the previous sound is `config/presets/vocal-approved-2026-12-24.json`.
 - 2026-12-24: Fixed `test_guitar.py`: it failed a correctly muted guitar. All vocal and guitar tests pass.
+- 2026-12-24: Control page: delete a take (second click within 4 s confirms, removal is permanent). Checked in Chrome; bad names are refused.
+- 2026-12-24: User heard NO click at 28 s in the 214731 take although the recorder reported one, so those reports can be harmless.
+- 2026-12-24: User: recorded vocal is a bit robotic, like a chorus always on. The dry track has no second copy of the voice. The plate reverb is the
+  only added copy: 20 dB under the singing, but as loud as the rest between words. Made comparison takes `voice-A` to `voice-D`
+  (raw, no reverb, reverb -10 dB, as recorded). Waiting for the user's choice; vocal settings NOT changed yet.
+- 2026-12-24: Drum timing measured with the EP-133 speaker at the SM7dB: USB drums arrive 2.15 ms AFTER the mic (25 of 25 hits, 40 s, no growing
+  drift). Five reconnects gave 1.65 to 2.1 ms. No correction needed. The earlier 15 ms hint was wrong.
+- 2026-12-24: User compared voice-A to voice-D and prefers D, the current sound, so the reverb stays. The robotic impression is not explained yet.
+- 2026-12-24: User is happy with the mix and wants to hear the voice crisper and less boomy. Rendered two versions of the 222806 take with only the
+  voice EQ changed, at matched voice loudness: `222806_crisp` and `222806_crisper` (EQ in each folder's `settings_vocal.json`; the reverb is the
+  recorded one). Live vocal settings unchanged until the user picks one.
+- 2026-12-24: User picked `crisp`; it is now the live vocal sound (EQ as in that take, makeup 3 -> 3.7 dB to keep the loudness). All chain tests
+  pass. The sound before it: `config/presets/vocal-before-crisp-2026-12-24.json`.
+- 2026-12-24: The user set the drum level to -17 dB on the page. Keep the user's value. Status section above updated with what is left in Phase 1.
