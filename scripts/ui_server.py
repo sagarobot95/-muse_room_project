@@ -9,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +18,9 @@ import numpy as np
 
 import pw
 from recorder import RATE
+
+PARTS = ("voice", "acoustic", "marshall", "drums")          # as in remix.py
+LIFT = 5                        # dB the guitar rises while the voice is silent, chosen by the user; the start of every new remix
 
 PORT = 8770
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -89,6 +93,7 @@ class Takes:
     def __init__(self):
         self.lock, self.process, self.folder, self.begun = threading.Lock(), None, None, None
         self.play_lock, self.player, self.waves = threading.RLock(), None, {}
+        self.remix = None
 
     def status(self, folder):
         try:
@@ -155,7 +160,7 @@ class Takes:
             if s != "saved":
                 problems.append(s if s.startswith("failed") else "interrupted before it was saved")
             out.append({"name": d, "length": lines[0][7:] if lines else "", "problems": problems,
-                        "playable": os.path.exists(f"{TAKES}/{d}/mix.wav") and s == "saved"})
+                        "playable": os.path.exists(f"{TAKES}/{d}/mix.wav") and s == "saved", "remixable": bool(s == "saved" and self.source(d))})
         return out
 
     # The player: self.player is None or {name, length, at, process, since}. "at" is the position where playing started or paused.
@@ -163,11 +168,11 @@ class Takes:
         with self.play_lock:
             if self.running():
                 raise Refused("Stop the recording first.")
-            if name and not (self.player and self.player["name"] == name):
+            if name and (self.remix or not (self.player and self.player["name"] == name)):
                 path = f"{TAKES}/{name}/mix.wav"
                 if not re.fullmatch(r"[A-Za-z0-9_-]+", name) or not os.path.exists(path) or self.status(f"{TAKES}/{name}") != "saved":
                     raise Refused("There is no finished take with that name.")
-                self.halt()
+                self.stop_playing()
                 self.player = {"name": name, "length": (os.path.getsize(path) - 44) / 6 / RATE, "at": 0.0, "process": None, "since": 0}
             if not self.player:
                 raise Refused("Choose a take first.")
@@ -178,8 +183,13 @@ class Takes:
                 self.player["at"] = self.clamp(at)
             if self.player["at"] >= self.player["length"] - 0.1:
                 self.player["at"] = 0.0
-            self.player["process"] = subprocess.Popen([sys.executable, "/work/scripts/play.py", f"{TAKES}/{self.player['name']}/mix.wav",
-                                                       str(self.player["at"])], start_new_session=True)
+            command = ["play.py", f"{TAKES}/{self.player['name']}/mix.wav"]
+            if self.remix:
+                if not self.remix_ready():
+                    raise Refused("The remix is still being prepared.")
+                command = ["remix.py", "play", self.remix["work"]]
+            self.player["process"] = subprocess.Popen([sys.executable, "/work/scripts/" + command[0], *command[1:], str(self.player["at"])],
+                                                      start_new_session=True)
             self.player["since"] = time.monotonic()
 
     def clamp(self, at):
@@ -224,6 +234,114 @@ class Takes:
         with self.play_lock:
             self.halt()
             self.player = None
+            if self.remix:
+                if self.remix["process"].poll() is None:
+                    os.killpg(self.remix["process"].pid, signal.SIGTERM)
+                    self.remix["process"].wait()
+                shutil.rmtree(self.remix["work"], ignore_errors=True)       # only the rebuilt tracks; the take is elsewhere
+                self.remix = None
+
+    # The remix: rebuilt tracks in a work folder, and settings.json there, which the player follows while it plays.
+    def source(self, name):
+        """(take with the separate tracks, saved settings or None) for a take or a saved remix of one. None if it cannot be remixed."""
+        saved = None
+        try:
+            with open(f"{TAKES}/{name}/remix.json") as f:
+                r = json.load(f)
+            name, saved = str(r["source"]), r["settings"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        ok = re.fullmatch(r"[A-Za-z0-9_-]+", name) and all(os.path.exists(f"{TAKES}/{name}/{f}") for f in
+                                                          ("mix.wav", "settings_vocal.json", "settings_guitar.json"))
+        return (name, saved) if ok and any(os.path.exists(f"{TAKES}/{name}/dry_{d}.wav") for d in ("vocal", *PARTS[1:])) else None
+
+    def open_remix(self, name):
+        with self.play_lock:
+            if self.running():
+                raise Refused("Stop the recording first.")
+            found = self.source(name) if re.fullmatch(r"[A-Za-z0-9_-]+", name) else None
+            if not found or self.status(f"{TAKES}/{name}") != "saved":
+                raise Refused("This take has no separate tracks to remix.")
+            self.stop_playing()
+            source, saved = found
+            work = tempfile.mkdtemp(prefix="remix_")
+            log = open(f"{work}/log", "w")
+            p = subprocess.Popen(["nice", "-n", "19", sys.executable, "/work/scripts/remix.py", "prepare", f"{TAKES}/{source}", work],
+                                 start_new_session=True, stdout=log, stderr=log)
+            log.close()
+            self.remix = {"source": source, "start": saved, "work": work, "process": p, "settings": None, "info": None, "saved": None, "failed": False}
+            self.player = {"name": source, "length": (os.path.getsize(f"{TAKES}/{source}/mix.wav") - 44) / 6 / RATE, "at": 0.0, "process": None, "since": 0}
+
+    def remix_ready(self):
+        r = self.remix
+        if r["info"] is None and not r["failed"] and r["process"].poll() is not None:
+            try:
+                if r["process"].returncode:
+                    raise ValueError(f"exit code {r['process'].returncode}")
+                with open(f"{r['work']}/info.json") as f:
+                    info = json.load(f)
+                start = {**info["original"], "lift": LIFT if info["can_lift"] else 0}
+                for k, v in (r["start"] or {}).items():
+                    if k in start:
+                        start[k] = v
+                r["first"] = start
+                r["info"] = info
+                self.write_remix({**start, "hear_original": False})
+            except (OSError, ValueError, KeyError) as e:
+                r["failed"] = True
+                with open(f"{r['work']}/log") as f:
+                    print("remix:", e, f.read()[-1500:])
+        return r["info"] is not None
+
+    def write_remix(self, s):
+        path = f"{self.remix['work']}/settings.json"
+        with open(path + ".tmp", "w") as f:
+            json.dump({**s, "source": self.remix["source"]}, f)
+        os.replace(path + ".tmp", path)
+        self.remix["settings"] = s
+
+    def set_remix(self, body):
+        with self.play_lock:
+            if not self.remix or not self.remix_ready():
+                raise Refused("The remix is not ready yet.")
+            if body.get("reset"):
+                return self.write_remix({**self.remix["first"], "hear_original": False})
+            s, new = json.loads(json.dumps(self.remix["settings"])), body.get("settings")
+            number = lambda v, low, high: max(low, min(high, float(v))) if float(v) == float(v) else 0.0
+            for k, v in new.items():
+                if k == "hear_original":
+                    s[k] = bool(v)
+                elif k == "lift" and self.remix["info"]["can_lift"]:
+                    s[k] = number(v, 0, 10)
+                elif k in PARTS and k in s:
+                    s[k] = {"on": bool(v.get("on", s[k]["on"])), "db": number(v.get("db", s[k]["db"]), -20, 12)}
+            self.write_remix(s)
+
+    def save_remix(self):
+        with self.play_lock:
+            if self.running():
+                raise Refused("Stop the recording first.")
+            if not self.remix or not self.remix_ready():
+                raise Refused("The remix is not ready yet.")
+            if shutil.disk_usage(TAKES).free < 2e9:
+                raise Refused("The disk is nearly full.")
+            n = 1
+            while os.path.exists(f"{TAKES}/{self.remix['source']}-mix{n}"):
+                n += 1
+            new = f"{self.remix['source']}-mix{n}"
+            r = subprocess.run(["nice", "-n", "10", sys.executable, "/work/scripts/remix.py", "save", self.remix["work"], f"{TAKES}/{new}"],
+                               capture_output=True, text=True)
+            if r.returncode:
+                print("remix save:", r.stderr[-1500:])
+                raise Refused("The remix could not be saved: " + (r.stderr.strip().split("\n") or [""])[-1][:200])
+            self.remix["saved"] = new
+
+    def remix_state(self):
+        if not self.remix:
+            return None
+        ready = self.remix_ready()
+        return {"ready": ready, "failed": self.remix["failed"], "settings": self.remix["settings"], "saved": self.remix["saved"],
+                "can_lift": ready and self.remix["info"]["can_lift"], "same": not ready or self.remix["info"]["same"]}
 
     def playing(self):
         return bool(self.player and self.player["process"] and self.player["process"].poll() is None)
@@ -234,7 +352,8 @@ class Takes:
                 return None
             if not self.playing():
                 self.halt()
-            return {"name": self.player["name"], "length": round(self.player["length"], 1), "position": round(self.position(), 1), "playing": self.playing()}
+            return {"name": self.player["name"], "length": round(self.player["length"], 1), "position": round(self.position(), 1), "playing": self.playing(),
+                    "remix": self.remix_state()}
 
     def delete(self, name):
         """Removes a take for good. The page asks twice before calling this."""
@@ -245,8 +364,7 @@ class Takes:
             if self.running() and self.folder == folder:
                 raise Refused("This take is still being recorded or saved.")
             if self.player and self.player["name"] == name:
-                self.halt()
-                self.player = None
+                self.stop_playing()
             shutil.rmtree(folder)
             self.waves.pop(name, None)
 
@@ -298,6 +416,12 @@ def act(what, body):
         takes.pause()
     elif what == "seek":
         takes.seek(body.get("at"))
+    elif what == "remix":
+        takes.open_remix(str(body.get("name") or ""))
+    elif what == "remix_set":
+        takes.set_remix(body)
+    elif what == "remix_save":
+        takes.save_remix()
     elif what == "stop_play":
         takes.stop_playing()
     elif what == "guitar":

@@ -125,6 +125,9 @@ Inputs 1/2 are mic-level (max +1 dBV). Start with the EP-133 volume low and chec
 - Control page: http://127.0.0.1:8770 or `./muse_room.sh ui` (container `muse-room-ui`, `scripts/ui_server.py`, `ui.html`). Record/stop, takes
   with playback, live meters with "OFF on X8", guitar and drum controls. It runs the recorder; the `record`, `play`, `guitar` and `drums`
   commands go through it (`ui_client.py`). Only this laptop can reach it. Phone access is not built.
+- Remix a finished take on the control page: `scripts/remix.py` rebuilds voice, acoustic, Marshall and drums from the dry tracks with the take's own
+  settings, plays them while `settings.json` in a temporary folder is changed, and saves the result as `<take>-mixN`. The take is never changed.
+  `scripts/lift.py` raises the guitars while the voice is silent: 5 dB, approved by the user. Remixes only, never live.
 - Record with ffmpeg's JACK input, NOT `pw-record`: at the 256 block size pw-record lost 2 to 4 blocks in 50 s, ffmpeg none.
 - `./muse_room.sh drums on|off`: EP-133 stereo over USB (`epL`, `epR`), with a bass cut and `drums up|down` in 2 dB steps.
 
@@ -236,3 +239,14 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
 - 2026-12-24: User picked `crisp`; it is now the live vocal sound (EQ as in that take, makeup 3 -> 3.7 dB to keep the loudness). All chain tests
   pass. The sound before it: `config/presets/vocal-before-crisp-2026-12-24.json`.
 - 2026-12-24: The user set the drum level to -17 dB on the page. Keep the user's value. Status section above updated with what is left in Phase 1.
+- 2026-12-24: User asked for the guitar to rise while the voice is silent, only after recording, not live. Built `scripts/lift.py <take> [dB]` (run it in
+  the `muse-room-ui` container). It writes a copy; the original take and the live mix are untouched. Checked on the 222806 take: identical to the original
+  while singing, only the guitar changes, drums not. Pauses under 1 s get no lift, from 2.5 s the full lift. Made `lift5` and `lift8`; the user has not
+  chosen an amount yet. Next: the remix feature on the control page, with this lift as one of its controls.
+- 2026-12-24: The takes 214322, 214731, 215933, 220717 and the comparison versions are gone from `recordings/` (folder changed 22:42), presumably
+  deleted by the user on the page. Only the 222806 take and its lift copies remain.
+- 2026-12-24: User chose the 5 dB guitar lift. Built the remix panel; `lift.py` is now a module of it (its copy command is gone). Checks: an unchanged
+  remix equals the take except at 3 dropouts; the saved file equals a separate calculation; changes are heard after about 0.2 s, in the headphones only;
+  clicked through in Chrome without errors. Not tested: a take near 30 minutes, a take with both guitars on, a take without singing.
+- 2026-12-24: The guitar/drum bus of the 222806 take has 3 real dropouts (0:34, 1:19, 1:25; one block, about 5 ms, each). The dry tracks do not show
+  them at those moments, so a remix repairs them. Dropouts in the voice chain are NOT repaired: the remix uses the recorded `mix_vocal.wav`.
