@@ -16,7 +16,9 @@ case "${1:-}" in
   status) docker compose ps ;;
   logs)   docker compose logs --tail 50 ;;
   levels) docker compose exec -T audio python3 /work/scripts/levels.py ;;
-  ui)     xdg-open http://127.0.0.1:8770 ;;
+  ui)     # also without the dock: then only the page runs, for listening and remixing
+    [ -n "$(docker compose ps -q ui)" ] || { docker compose up -d --no-build --no-deps ui; sleep 3; }
+    xdg-open http://127.0.0.1:8770 ;;
   guitar) ui guitar "${2:-}" ;;                     # acoustic | marshall | both
   drums)  ui drums "${2:-}" ;;                      # on | off | up | down
   record) ui record "${2:-}" ;;                     # record [name] | record stop

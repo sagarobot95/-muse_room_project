@@ -15,16 +15,18 @@ Where this file and the Google Doc disagree, this file wins. Do not edit the Goo
 ## Status
 Current stage: Phase 1 nearly done. Built and working: vocal chain, guitar mix, USB drums, recorder, control page with player.
 Phase 1, left to do:
-1. Real auto-start test: undock/redock, and a login with the dock connected (only simulated so far).
-2. Recheck the electric mix with the Hologram on.
+1. Real auto-start test: plug the dock back in, and a login with the dock connected. (Real undocking 2026-12-24 23:21: clean stop.)
+2. TODO, postponed by the user: recheck the electric mix through the Marshall with the Hologram on. Waiting for the Hologram's power supply.
+   Record a take with electric, drums and singing then: the only take left (222806) has no real electric guitar on it.
 3. Adaptive guitar low cut from the plan (100 -> 115 Hz while drums play): not built. Ask the user whether they want it.
 4. Rare audio dropouts (see log): decide on block size 512.
-5. By hand: unplug the headphones during playback; 10+ minutes with +48 V on inputs 3 and 4; one full-length song.
+5. By hand: unplug the headphones during playback; 10+ minutes with +48 V on inputs 3 and 4; one full-length song (the user
+   counts the 222806 take, 1:47).
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | X8 inputs, PipeWire, Carla channel strips, headphones | In progress |
-| 2 | IEM 3D audio, Qwen3 MCP bridge | Not started |
+| 2 | IEM 3D audio, Qwen3 MCP bridge | In progress: 3D mix of recorded takes built, not yet judged by ear. Agent control not started |
 | 3 | 4K S-Log2 capture, LUT preview, exports | Blocked: no capture card |
 | 4 | Molus G60 Bluetooth control | Not started |
 | 5 | Dashboard, dock auto-start | Not started |
@@ -128,6 +130,10 @@ Inputs 1/2 are mic-level (max +1 dBV). Start with the EP-133 volume low and chec
 - Remix a finished take on the control page: `scripts/remix.py` rebuilds voice, acoustic, Marshall and drums from the dry tracks with the take's own
   settings, plays them while `settings.json` in a temporary folder is changed, and saves the result as `<take>-mixN`. The take is never changed.
   `scripts/lift.py` raises the guitars while the voice is silent: 5 dB, approved by the user. Remixes only, never live.
+- 3D mix for headphones, part of the remix panel: `scripts/spatial.py` places each track with ear filters measured from the IEM BinauralDecoder
+  (7th order, through `scripts/vst2.py`, no Carla). Below 150 Hz stays mono. No room or reverb is added. Starting scene: `SCENE`.
+  A 3D remix saves `mix.wav` (headphones) and `mix_speakers.wav` (the same mix in plain stereo, for speakers and social video).
+- Without the dock: `./muse_room.sh ui` starts the page alone. Listening and remixing work, recording does not.
 - Record with ffmpeg's JACK input, NOT `pw-record`: at the 256 block size pw-record lost 2 to 4 blocks in 50 s, ffmpeg none.
 - `./muse_room.sh drums on|off`: EP-133 stereo over USB (`epL`, `epR`), with a bass cut and `drums up|down` in 2 dB steps.
 
@@ -250,3 +256,10 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
   clicked through in Chrome without errors. Not tested: a take near 30 minutes, a take with both guitars on, a take without singing.
 - 2026-12-24: The guitar/drum bus of the 222806 take has 3 real dropouts (0:34, 1:19, 1:25; one block, about 5 ms, each). The dry tracks do not show
   them at those moments, so a remix repairs them. Dropouts in the voice chain are NOT repaired: the remix uses the recorded `mix_vocal.wav`.
+- 2026-12-24: The user may pack the instruments away to clear space. Phase 2 can be built from recorded takes. The Marshall and Hologram check is
+  postponed until the user finds the Hologram's power supply; it does not block Phase 2.
+- 2026-12-24: The user switched the page from acoustic to Marshall. The trial take `231224_buffer-trial` contains some of their electric playing.
+- 2026-12-24: X8 stayed connected 45+ minutes with both phantom-powered mics on. Dock unplugged for real: the studio stopped cleanly.
+- 2026-12-24: Built the 3D mix in the remix panel. Checks: output equals the IEM plugins within -128 dB in 7 directions; every instrument stays within
+  about 1 dB of its loudness; with 3D off the remix is unchanged; clicked, dragged and saved in Chrome without errors. NOT tested: listening on
+  headphones (none plugged in), 3D during live playing (not built), a take near 30 minutes.

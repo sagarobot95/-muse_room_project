@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 
 import pw
+import spatial
 from recorder import RATE
 
 PARTS = ("voice", "acoustic", "marshall", "drums")          # as in remix.py
@@ -281,6 +282,8 @@ class Takes:
                 with open(f"{r['work']}/info.json") as f:
                     info = json.load(f)
                 start = {**info["original"], "lift": LIFT if info["can_lift"] else 0}
+                if info["can_3d"]:
+                    start["space"] = {"on": False, **{p: spatial.SCENE[p] for p in PARTS if p in start}}
                 for k, v in (r["start"] or {}).items():
                     if k in start:
                         start[k] = v
@@ -313,6 +316,12 @@ class Takes:
                     s[k] = bool(v)
                 elif k == "lift" and self.remix["info"]["can_lift"]:
                     s[k] = number(v, 0, 10)
+                elif k == "space" and "space" in s:
+                    for p, place in v.items():
+                        if p == "on":
+                            s[k]["on"] = bool(place)
+                        elif p in PARTS and p in s[k]:
+                            s[k][p] = {a: number(place.get(a, s[k][p][a]), *spatial.LIMITS[a]) for a in spatial.LIMITS}
                 elif k in PARTS and k in s:
                     s[k] = {"on": bool(v.get("on", s[k]["on"])), "db": number(v.get("db", s[k]["db"]), -20, 12)}
             self.write_remix(s)

@@ -18,6 +18,7 @@ import numpy as np
 import guitar_mix
 import lift
 import pw
+import spatial
 import vocal_chain
 from recorder import RATE, db, wav_header, write_wav
 
@@ -94,7 +95,7 @@ def prepare(take, work):
         if f.endswith(".wav"):
             os.remove(f"{work}/{f}")
     original = {p: {"on": p == "voice" or bool(c[p]["on"]), "db": 0} for p in found}
-    info = {"frames": frames, "original": {**original, "lift": 0}, "can_lift": ride is not None, "same": True}
+    info = {"frames": frames, "original": {**original, "lift": 0}, "can_lift": ride is not None, "can_3d": False, "same": True}
     with open(f"{work}/info.json", "w") as f:
         json.dump(info, f)
     # The mix may have been changed on the page while recording. Then the take's settings do not describe all of it.
@@ -111,6 +112,11 @@ def prepare(take, work):
         if (b ** 2).mean() > 1e-8:
             total += 1
             wrong += bool(((a * scale - b) ** 2).mean() > 1e-3 * (b ** 2).mean())
+    # In a process of its own: a plugin that crashes must not take the remix with it.
+    ears = subprocess.run([sys.executable, spatial.__file__, "measure", f"{work}/ears.npy"], capture_output=True, text=True, timeout=60)
+    info["can_3d"] = ears.returncode == 0 and os.path.exists(f"{work}/ears.npy")
+    if not info["can_3d"]:
+        print("no 3D:", ears.returncode, ears.stderr[-500:])
     info["same"] = wrong <= 2 + 0.03 * total                # single seconds can differ: a dropout in the live mix is not in the rebuilt one
     with open(f"{work}/info.json", "w") as f:
         json.dump(info, f)
@@ -123,23 +129,35 @@ class Mixer:
         self.frames = self.info["frames"]
         self.parts = {p: np.memmap(f"{work}/{p}.raw", "<f4", "r", shape=(self.frames, 2)) for p in PARTS if os.path.exists(f"{work}/{p}.raw")}
         self.ride = np.memmap(f"{work}/ride.raw", "<f4", "r") if self.info["can_lift"] else None
+        self.space = spatial.Space(f"{work}/ears.npy") if self.info.get("can_3d") else None
 
-    def gains(self, s):
-        return {p: 10 ** (s[p]["db"] / 20) if s.get(p, {}).get("on") else 0.0 for p in self.parts}
+    def steady(self, start, end, settings):
+        """Frames start to end with fixed settings. In 3D each instrument is placed by its ear filters."""
+        space = settings.get("space") or {}
+        placed = self.space is not None and space.get("on")
+        reach = spatial.REACH if placed else 0
+        a, b = max(0, start - reach), min(self.frames, end + reach)
+        out, up = np.zeros((end - start, 2)), settings.get("lift", 0)
+        for p, x in self.parts.items():
+            s = settings.get(p) or {}
+            if not s.get("on"):
+                continue
+            y = x[a:b] * 10 ** (s["db"] / 20)
+            if self.ride is not None and up and p in ("acoustic", "marshall"):
+                y = y * 10 ** (up * self.ride[a:b, None] / 20)
+            if placed:
+                y = np.pad(y, ((a - (start - reach), end + reach - b), (0, 0)))
+                y = self.space.render(y, space.get(p) or spatial.SCENE[p])
+            out += y
+        return out
 
     def block(self, start, count, settings, before=None):
         """Mix some frames. With `before`, glide from those settings to avoid clicks."""
         end = min(start + count, self.frames)
-        now, old = self.gains(settings), self.gains(before or settings)
-        up, up_old = settings.get("lift", 0), (before or settings).get("lift", 0)
-        slope = np.linspace(0, 1, end - start)[:, None]
-        out = np.zeros((end - start, 2))
-        for p, x in self.parts.items():
-            if now[p] or old[p]:
-                y = x[start:end] * (now[p] if now[p] == old[p] else old[p] + (now[p] - old[p]) * slope)
-                if self.ride is not None and p in ("acoustic", "marshall") and (up or up_old):
-                    y = y * 10 ** ((up_old + (up - up_old) * slope) * self.ride[start:end, None] / 20)
-                out += y
+        out = self.steady(start, end, settings)
+        if before is not None and before != settings:
+            slope = np.linspace(0, 1, end - start)[:, None]
+            out = self.steady(start, end, before) * (1 - slope) + out * slope
         return out
 
 
@@ -179,13 +197,19 @@ def save(work, new):
     if peak < 1e-6:
         raise ValueError("everything is switched off")
     lower = min(1.0, CEILING / peak)
+    in_3d = m.space is not None and (s.get("space") or {}).get("on")
     os.makedirs(new)
     write_wav(f"{new}/mix.wav", m.frames, 2, 24, (m.block(i, CHUNK, s) * lower for i in starts))
     lines = [f"length {m.frames // RATE // 60}:{m.frames / RATE % 60:04.1f}", f"{'mix':13} peak {db(peak * lower):6.1f} dB"]
+    if in_3d:                       # ear filters sound wrong on speakers, so those get the same mix in plain stereo
+        plain = {**s, "space": None}
+        fit = min(1.0, CEILING / max(np.abs(m.block(i, CHUNK, plain)).max() for i in starts))
+        write_wav(f"{new}/mix_speakers.wav", m.frames, 2, 24, (m.block(i, CHUNK, plain) * fit for i in starts))
+        lines.append("mix.wav is 3D for headphones, mix_speakers.wav is plain stereo")
     if lower < 1:
         lines.append(f"turned down {-db(lower):.1f} dB to avoid clipping")
     with open(f"{new}/remix.json", "w") as f:
-        json.dump({"source": s["source"], "settings": {k: v for k, v in s.items() if k in PARTS + ("lift",)}}, f, indent=2)
+        json.dump({"source": s["source"], "settings": {k: v for k, v in s.items() if k in PARTS + ("lift", "space")}}, f, indent=2)
     with open(f"{new}/summary.txt", "w") as f:
         f.write("\n".join(lines) + "\n")
     with open(f"{new}/status", "w") as f:
