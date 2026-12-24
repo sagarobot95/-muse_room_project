@@ -14,6 +14,7 @@ Where this file and the Google Doc disagree, this file wins. Do not edit the Goo
 
 ## Status
 Current stage: Phase 1 started. The vocal chain is approved by the user. The guitar mix is approved too (electric to be rechecked with the Hologram on).
+The take recorder works. Next: a real take by the user, EP-133 drums, then Phase 2.
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -42,7 +43,7 @@ Current stage: Phase 1 started. The vocal chain is approved by the user. The gui
 - Everything is installed in Docker only. Never apt/pip install on the laptop itself for this project.
 
 ## How to run it
-- `./muse_room.sh start|stop|status|logs|levels|guitar|test|carla|build`. `levels` shows every X8 input for 10 s.
+- `./muse_room.sh start|stop|status|logs|levels|guitar|drums|record|play|test|carla|build`. `levels` shows every X8 input for 10 s.
   `guitar acoustic|marshall|both` mutes the guitar not in use. `test` measures both chains with test signals (cuts the live
   sound for about 20 s, so never during a take). `carla` opens an empty Carla window from the container; the vocal chain does not appear in it.
 - New laptop: follow `README.md`, then run `./setup.sh`.
@@ -99,6 +100,9 @@ Current stage: Phase 1 started. The vocal chain is approved by the user. The gui
 | 4 (XLR, mic, +48 V) | AT2020 on the Marshall | 6 |
 | 5 and 6 (TRS, line) | Quad Cortex Out 1/2 | 7, 8 |
 
+SUPERSEDED: the EP-133 now comes in over USB, so inputs 1/2 are free. Inputs 1/2 are UNBALANCED per the X8 manual, so a stereo plug should
+give the left channel only, not cancel. Prefer a cable that sums left and right. Remove the XY mics, plug-in power off.
+
 Inputs 1/2 are mic-level (max +1 dBV). Start with the EP-133 volume low and check for clipping.
 
 - Guitar tone is baked in at the source: acoustic on the QC; Marshall with the Hologram pedal and the amp's own overdrive.
@@ -110,6 +114,15 @@ Inputs 1/2 are mic-level (max +1 dBV). Start with the EP-133 volume low and chec
 - `scripts/carla_host.py` is the engine both chains share. `scripts/measure.py` has the test helpers. The audio container
   releases the locked block size when it stops, so stop it last.
 
+- `./muse_room.sh record [name]`, `record stop`, `play [take]`. Each take is a folder in `recordings/` with the dry inputs, the vocal and
+  guitar mix, `mix.wav`, the settings used and `summary.txt`. It warns at the start about inputs that are off on the X8
+  (switching an input off on the X8 also silences its USB channel). 30 minute limit. `stop` and undocking save a running take first.
+- Control page: http://127.0.0.1:8770 or `./muse_room.sh ui` (container `muse-room-ui`, `scripts/ui_server.py`, `ui.html`). Record/stop, takes
+  with playback, live meters with "OFF on X8", guitar and drum controls. It runs the recorder; the `record`, `play`, `guitar` and `drums`
+  commands go through it (`ui_client.py`). Only this laptop can reach it. Phone access is not built.
+- Record with ffmpeg's JACK input, NOT `pw-record`: at the 256 block size pw-record lost 2 to 4 blocks in 50 s, ffmpeg none.
+- `./muse_room.sh drums on|off`: EP-133 stereo over USB (`epL`, `epR`), with a bass cut and `drums up|down` in 2 dB steps.
+
 ## Open questions
 1. Is the acoustic guitar on QC input 2? (X8 5/6 is confirmed as its destination.)
 2. Which cable is available to connect the EP-133 to the QC returns?
@@ -120,7 +133,7 @@ EP-133 -> QC Return 1 -> QC Out 2 -> X8 input 6, with the acoustic on QC Out 1 -
 Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input blocks (1/4" TRS, 1 megohm).
 
 ## Design gaps to settle later
-- What starts, stops and saves a take, and how audio and video are aligned.
+- How audio and video of a take are aligned. Starting a take from the phone.
 - Where tempo comes from for synced delays (EP-133 MIDI clock is a candidate).
 - True-peak limiter before the -14 LUFS export.
 - Hambe's Qwen4-35B exceeds 12 GB VRAM. Test it alongside live audio and video.
@@ -166,3 +179,41 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
   mud cut -2.5 -> -1 dB, +2 dB at 2 kHz, +2.5 dB shelf from 5 kHz. Previous: `config/presets/guitar-before-strat-tweak-2026-12-24.json`.
 - 2026-12-24: `test_guitar.py` misread the quieter guitar by 1.2 dB once the levels differed; it now solves for both gains together.
 - 2026-12-24: User approved the electric mix by ear, also together with the vocal. Hologram was off.
+- 2026-12-24: Built the take recorder and drum channel. A 59 s take was bit-exact against a separate recording on both mics. A
+  chain restart mid-take was reported in the summary, and stopping the studio mid-take still saved it. All chain tests pass.
+  Not tested: a real performance, a take near 30 minutes, undocking during a take.
+- 2026-12-24: PROPOSED, preferred EP-133 route: USB-C to the dock or laptop. Its firmware 2.5 and later sends stereo audio over USB
+  (class compliant, per Teenage Engineering). Not connected or tested yet. It has its own clock, so measure delay and drift against
+  the X8, and give the mixer and recorder a USB source for the drums. The WD19's 3.5 mm jack is a headset mic input: do not use it.
+- 2026-12-24: EP-133 connected by USB through the dock (ALSA card `EP133`, USB ID `2367:0020`). It shows up as MIDI only, no audio
+  device yet, so firmware older than 2.5 is likely (version not read). Next: user checks the version, backs up, updates, reconnects.
+- 2026-12-24: User updated the EP-133. It now has 2-in/2-out USB audio, 16-bit 48 kHz (USB ID `2367:8020`, new since the update).
+  Drum channel and recorder switched to it, tested through a temporary PipeWire node on the real device. PipeWire itself still shows
+  no EP-133 device: WirePlumber probably remembers it as MIDI-only; needs `systemctl --user restart wireplumber` or a new login.
+  Still to do: hear real drums, set the level, measure their delay against the X8.
+- 2026-12-24: The user's WirePlumber was never restarted and still had no EP-133, so `audio_boot.py` now creates a stand-in source
+  (`muse_EP-133`) in PipeWire when the desktop offers none, and removes it when the desktop's own appears (that switch is not tested).
+  Real beat received: stereo, peak -6 dBFS, drum channel -16 dBFS, 18 of 20 s active; also saved in a trial take as `dry_drums.wav`.
+  Still to do: user judges the drum level by ear; measure the drums' delay against the X8.
+- 2026-12-24: User: the drum loop overpowered everything. It was 5.7 LU louder than the vocal, with 82% of its energy below 60 Hz.
+  Added a drum EQ (low cut 40 Hz, -6 dB shelf at 90 Hz) and lowered the level -10 -> -16 dB. Now, with voice and guitar playing:
+  vocal -28.4, guitar -36.6, drums -38.6 LUFS. All chain tests pass. NOT yet judged by the user.
+- 2026-12-24: User asked for slightly more drums: level -16 -> -13 dB. The EP-133's own speaker had been at full volume and bled into the mics,
+  so the earlier vocal and guitar loudness readings include some drum bleed.
+- 2026-12-24: User approved the drum balance (-13 dB): `config/presets/guitar-drums-approved-2026-12-24.json`.
+- 2026-12-24: Drum timing check INCONCLUSIVE: the EP-133's speaker was barely present in the vocal mic (correlation 0.02). Hint only:
+  the mic is about 15 ms behind USB. No correction applied. Repeat with the speaker at full volume a few cm from the SM7dB.
+- 2026-12-24: User had expected a UI, so built the control page now instead of in Phase 5. Checked by clicking in Chrome: record, stop,
+  play, guitar and drum buttons. Stopping the studio mid-take saved it. Requests from other sites are refused. All chain tests pass.
+- 2026-12-24: Second timing check failed: inputs 3 and 4 were off on the X8 (exact zeros). The USB side gave 25 clean hits. Repeat it.
+- 2026-12-24: OPEN: rare audio dropouts (xruns on the X8 driver at the 256 block size), roughly one in 1 to 2 minutes, also with the control page
+  stopped. The recorder reports them as "possible click". Not yet known whether they are audible. Candidate fix: block size 512,
+  which adds about 5 ms per stage of headphone delay; ask the user first, since they approved the current sound.
+- 2026-12-24: Tested the user's idea of using the X8 stereo mic (in1/in2) as a noise reference for in3/in4. In 35 s it could remove at most
+  0.5 dB (vocal) and 1.1 dB (amp) above 90 Hz: the mics share almost no noise. The room was not confirmed silent. Not built.
+- 2026-12-24: Added a player with waveform to the control page: click or drag to scrub, -10/+10 s, pause. Checked in Chrome; the sound matched the
+  shown position within 0.25 s and went only to the headphone output. Playback pauses when the headphones are unplugged (NOT tested by hand).
+- 2026-12-24: The drum level in `config/guitar.json` is now -21 dB, set by the user on the page (approved preset: -13). Keep the user's value.
+- 2026-12-24: With the user's OK, vocal gate reduction -20 -> -10 dB for more natural word starts and endings. Nothing else in the vocal chain
+  changed. Not yet judged by ear; the previous sound is `config/presets/vocal-approved-2026-12-24.json`.
+- 2026-12-24: Fixed `test_guitar.py`: it failed a correctly muted guitar. All vocal and guitar tests pass.

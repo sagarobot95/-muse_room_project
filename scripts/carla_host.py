@@ -38,7 +38,10 @@ def port(objs, node, direction, i):
     return found[i] if i < len(found) else None
 
 
-def x8_port(objs, jack):
+def input_port(objs, jack):
+    """jack is an X8 input (in1 to in6), or epL / epR for the EP-133 over USB."""
+    if jack in ("epL", "epR"):
+        return port(objs, pw.ep133_node(objs), "out", jack == "epR")
     if jack not in pw.X8_CHANNEL:
         raise ValueError(f"unknown input {jack!r}")
     return port(objs, pw.x8_node(objs), "out", pw.X8_CHANNEL[jack])
@@ -109,8 +112,8 @@ def run(name, bus, plugins, config, parameters, wanted_links, optional_links=lam
                 values = {node: {symbols[node][s]: float(v) for s, v in p.items()}
                           for node, p in parameters(new).items()}
                 objs = pw.dump()
-                rows = {(a, b) for _, a, b in wanted_links(objs, new)}
-                old = {(a, b) for _, a, b in wanted_links(objs, cfg)} if cfg else set()
+                every = lambda c: {(a, b) for _, a, b in wanted_links(objs, c) + optional_links(objs, c)}
+                rows, old = every(new), every(cfg) if cfg else set()
                 for n, (node, _) in enumerate(plugins):
                     for p, v in values[node].items():
                         host.set_parameter_value(n, p, v)

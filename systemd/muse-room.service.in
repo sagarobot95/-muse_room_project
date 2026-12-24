@@ -12,7 +12,7 @@ RemainAfterExit=yes
 ExecStart=@PROJECT_DIR@/muse_room.sh start
 ExecStop=@PROJECT_DIR@/muse_room.sh stop
 TimeoutStartSec=90
-TimeoutStopSec=30
+TimeoutStopSec=330
 
 [Install]
 WantedBy=sys-subsystem-net-devices-@DOCK_IFACE@.device

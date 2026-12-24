@@ -17,6 +17,8 @@ def lock_block_size(size):
     subprocess.run(["pw-metadata", "-n", "settings", "0", "clock.force-quantum", str(size)],
                    check=True, timeout=5, stdout=subprocess.DEVNULL)
 
+EP_STANDIN = "muse_EP-133"
+
 
 def dump():
     out = subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=8, check=True)
@@ -54,6 +56,16 @@ def x8_node(objs, media_class="Audio/Source"):
         if p.get("media.class") == media_class and X8 in p.get("node.name", ""):
             return p["node.name"]
     return None
+
+
+def ep133_node(objs):
+    """The EP-133's stereo USB audio (firmware 2.5 or later), or None while it is not connected.
+
+    The desktop's own node is preferred over the stand-in that audio_boot.py makes when the desktop has none.
+    """
+    names = [props(o)["node.name"] for o in objs
+             if props(o).get("media.class") == "Audio/Source" and "EP-133" in props(o).get("node.name", "")]
+    return min(names, key=lambda n: n == EP_STANDIN) if names else None
 
 
 def ports(objs, name, direction):

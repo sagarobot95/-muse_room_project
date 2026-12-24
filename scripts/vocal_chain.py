@@ -64,7 +64,7 @@ def parameters(c):
 
 def wanted_links(objs, c):
     """(description, source port, target port) for the chain. A port is None while it does not exist yet."""
-    rows = [("X8 to gate", ch.x8_port(objs, c["input"]), ch.port(objs, "muse_vox_gate", "in", 0))]
+    rows = [("X8 to gate", ch.input_port(objs, c["input"]), ch.port(objs, "muse_vox_gate", "in", 0))]
     routes = [("gate", 0, "eq", 0), ("eq", 0, "comp", 0), ("comp", 0, "plate", 0), ("comp", 0, "plate", 1),
               ("comp", 0, "delay", 0), ("plate", 0, "duck", 0), ("plate", 1, "duck", 1),
               ("comp", 0, "duck", 2), ("comp", 0, "duck", 3)]

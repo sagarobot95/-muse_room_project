@@ -31,8 +31,12 @@ The studio starts when the dock is connected and stops when it is unplugged, whi
 |---|---|
 | `./muse_room.sh start` / `stop` | Start or stop by hand |
 | `./muse_room.sh status` / `logs` | See whether it is healthy, and recent messages |
+| `./muse_room.sh ui` | Open the control page, http://127.0.0.1:8770: record, takes, meters, mix |
 | `./muse_room.sh levels` | Show the level of every X8 input for 10 seconds |
 | `./muse_room.sh guitar acoustic\|marshall\|both` | Choose which guitars are in the mix; the other is muted |
+| `./muse_room.sh drums on\|off\|up\|down` | Put the EP-133 (USB, firmware 2.5 or later) in the mix, mute it, or change its level by 2 dB |
+| `./muse_room.sh record [name]` / `record stop` | Record a take into `recordings/`, every input separately plus the mix |
+| `./muse_room.sh play [take]` | Play the latest take, or the one named, in the laptop headphones |
 | `./muse_room.sh test` | Measure the vocal and guitar chains with test signals (cuts live sound for about 20 s) |
 | `./muse_room.sh carla` | Open an empty Carla window |
 | `./muse_room.sh build` | Rebuild after changing a Dockerfile |

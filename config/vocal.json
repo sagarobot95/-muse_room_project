@@ -5,7 +5,7 @@
   "input": "in3",
   "trim": -12,
   "headphones": "laptop",
-  "gate": { "on": true, "threshold": -56, "attack": 1, "release": 300, "reduction": -20, "hysteresis": 6 },
+  "gate": { "on": true, "threshold": -56, "attack": 1, "release": 300, "reduction": -10, "hysteresis": 6 },
   "eq": {
     "on": true,
     "highpass": 90,

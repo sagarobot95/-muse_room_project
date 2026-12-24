@@ -1,0 +1,21 @@
+{
+  "_help": "Guitar mix. Tone comes from the Quad Cortex, Hologram and amp. Saved changes apply live. Levels in dB, pan -100 (left) to 100 (right).",
+  "_inputs": "One X8 input = mono, two = left and right. epL and epR are the EP-133 over USB.",
+  "headphones": "laptop",
+  "marshall": {
+    "on": true, "inputs": ["in4"], "level": -14, "pan": 0,
+    "eq": { "on": true, "highpass": 80, "bands": [
+      { "name": "mud cut", "type": "bell", "freq": 270, "gain": -1, "q": 1.4 },
+      { "name": "strat bite", "type": "bell", "freq": 2000, "gain": 2, "q": 0.9 },
+      { "name": "high strings", "type": "highshelf", "freq": 5000, "gain": 2.5, "q": 0.7 }
+    ] }
+  },
+  "acoustic": {
+    "on": true, "inputs": ["in5", "in6"], "level": 0, "pan": 0,
+    "eq": { "on": true, "highpass": 100, "bands": [ { "name": "mud cut", "type": "bell", "freq": 270, "gain": -2.5, "q": 1.4 } ] }
+  },
+  "drums": { "on": true, "inputs": ["epL", "epR"], "level": -13, "pan": 0,
+    "eq": { "on": true, "highpass": 40, "bands": [ { "name": "sub cut", "type": "lowshelf", "freq": 90, "gain": -6, "q": 0.7 } ] }
+  },
+  "vocal_pocket": { "on": true, "depth": 2, "from": 2300, "to": 3300, "threshold": -35, "attack": 20, "release": 250 }
+}

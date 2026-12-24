@@ -1,13 +1,14 @@
-"""Runs in the audio container. Keeps the Tascam X8 on its 8-channel "pro-audio" profile.
+"""Runs in the audio container. Keeps the Tascam X8 on its 8-channel "pro-audio" profile, and connects the EP-133.
 
 --check exits 0 only when PipeWire is reachable and the X8 shows an 8-channel source.
 """
+import glob
 import signal
 import subprocess
 import sys
 import time
 
-from pw import X8, dump, lock_block_size, props
+from pw import EP_STANDIN, X8, dump, ep133_node, lock_block_size, props
 
 
 def x8_card(objs):
@@ -38,6 +39,41 @@ def use_all_channels(card):
     raise RuntimeError("X8 has no pro-audio profile")
 
 
+class Ep133:
+    """The desktop's session manager does not always offer the EP-133 (seen after its firmware update). If so, this asks
+    PipeWire for a stand-in source. It lives as long as the pw-cli process, and goes when the desktop's own appears."""
+    process = None
+
+    def connected(self):
+        for path in glob.glob("/sys/class/sound/card*/id"):
+            try:
+                if open(path).read().strip() == "EP133":
+                    return bool(glob.glob(path[:-2] + "pcmC*D0c"))      # older firmware has MIDI only
+            except OSError:
+                pass
+        return False
+
+    def update(self, objs):
+        native = ep133_node(objs) not in (None, EP_STANDIN)
+        want = self.connected() and not native
+        if self.process and (not want or self.process.poll() is not None):
+            self.close()
+        elif want and not self.process:
+            self.process = subprocess.Popen(["pw-cli"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+            self.process.stdin.write(
+                "create-node adapter { factory.name=api.alsa.pcm.source node.name=" + EP_STANDIN + ' node.description="EP-133"'
+                ' media.class=Audio/Source api.alsa.path="hw:EP133" audio.format=S16LE audio.rate=48000 audio.channels=2'
+                " audio.position=[FL FR] priority.session=0 priority.driver=0 }\n")
+            self.process.stdin.flush()
+        return "ready" if native else "ready (stand-in)" if self.process else "not connected"
+
+    def close(self):
+        if self.process:
+            self.process.terminate()
+            self.process.wait()
+            self.process = None
+
+
 def main():
     if "--check" in sys.argv:
         try:
@@ -46,7 +82,10 @@ def main():
             print(e)
             sys.exit(1)
 
+    ep = Ep133()
+
     def stop(*_):
+        ep.close()
         lock_block_size(0)      # this container stops last, after the plugin chains
         sys.exit(0)
 
@@ -62,6 +101,7 @@ def main():
                 state = "switching the X8 to 8 channels"
             else:
                 state = f"X8 ready: {x8_source_channels(objs)} input channels"
+            state += "; EP-133 " + ep.update(objs)
         except Exception as e:
             state = f"problem: {e}"
         if state != last:

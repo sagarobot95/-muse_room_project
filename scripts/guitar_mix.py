@@ -2,6 +2,7 @@
 
 AT2020 on the Marshall (X8 in4) -> low cut and mud cut -.
 Acoustic from the QC (X8 in5/in6) -> low cut and mud cut -> level, pan, on/off -> vocal pocket -> muse_guitar_bus
+Drums from the EP-133 (USB stereo) -> EQ -> level, pan, on/off -> muse_guitar_bus, without the pocket
 The vocal pocket dips a narrow band by about 2 dB while the voice is singing.
 
 Settings: /work/config/guitar.json, applied live. --check exits 0 only when every connection is in place.
@@ -18,7 +19,12 @@ PLUGINS = [
     ("muse_gtr_acoustic", ch.LSP + "para_equalizer_x8_stereo"),
     ("muse_gtr_mixer", ch.LSP + "mixer_x4_stereo"),
     ("muse_gtr_pocket", ch.LSP + "sc_mb_compressor_stereo"),
+    ("muse_gtr_drumeq", ch.LSP + "para_equalizer_x8_stereo"),
+    ("muse_gtr_drums", ch.LSP + "mixer_x4_stereo"),
 ]
+
+
+NO_DRUMS = {"on": False, "inputs": ["epL", "epR"], "level": -10, "pan": 0}      # for presets made before the drums were added
 
 
 def parameters(c):
@@ -38,7 +44,13 @@ def parameters(c):
               "sclc_1": 1, "sclf_1": 100, "schc_1": 1, "schf_1": 8000,
               "al_1": ch.lin(p["threshold"]), "at_1": p["attack"], "rt_1": p["release"],
               "cr_1": 20 / (20 - p["depth"]), "kn_1": ch.lin(-6), "mk_1": 1}
-    return {**out, "muse_gtr_mixer": mixer, "muse_gtr_pocket": pocket}
+    d = c.get("drums", NO_DRUMS)
+    if len(d["inputs"]) not in (1, 2):
+        raise ValueError("drums: give one input (mono) or two (left, right)")
+    drums = {"enabled": 1, "dry": 0, "wet": 1, "g_out": 1, "cm_1": not d["on"], "cg_1": ch.lin(d["level"]),
+             "cb_1": d["pan"], "cp_1l": -100, "cp_1r": 100}
+    return {**out, "muse_gtr_mixer": mixer, "muse_gtr_pocket": pocket, "muse_gtr_drums": drums,
+            "muse_gtr_drumeq": ch.eq_parameters(d.get("eq", {"on": False, "highpass": 40, "bands": []}))}
 
 
 def wanted_links(objs, c):
@@ -46,22 +58,26 @@ def wanted_links(objs, c):
     for i, g in enumerate(GUITARS):
         jacks = c[g]["inputs"]
         for s in (0, 1):
-            rows.append((f"X8 to {g}", ch.x8_port(objs, jacks[s % len(jacks)]), ch.port(objs, "muse_gtr_" + g, "in", s)))
+            rows.append((f"X8 to {g}", ch.input_port(objs, jacks[s % len(jacks)]), ch.port(objs, "muse_gtr_" + g, "in", s)))
             # Mixer inputs: 0-1 main (unused), then a left/right pair per channel.
             rows.append((f"{g} to mixer", ch.port(objs, "muse_gtr_" + g, "out", s),
                          ch.port(objs, "muse_gtr_mixer", "in", 2 + 2 * i + s)))
     for s in (0, 1):
+        rows.append(("drum EQ to drums", ch.port(objs, "muse_gtr_drumeq", "out", s), ch.port(objs, "muse_gtr_drums", "in", 2 + s)))
+        rows.append(("drums to bus", ch.port(objs, "muse_gtr_drums", "out", s), ch.port(objs, BUS, "in", s)))
         rows.append(("mixer to pocket", ch.port(objs, "muse_gtr_mixer", "out", s), ch.port(objs, "muse_gtr_pocket", "in", s)))
         rows.append(("pocket to bus", ch.port(objs, "muse_gtr_pocket", "out", s), ch.port(objs, BUS, "in", s)))
     return rows
 
 
-def vocal_key(objs, _):
-    """The voice that drives the pocket. Optional: the guitars also work without the vocal chain."""
-    return [("voice to pocket", ch.port(objs, "muse_vox_eq", "out", 0), ch.port(objs, "muse_gtr_pocket", "in", 2 + s)) for s in (0, 1)]
+def optional(objs, c):
+    """The voice that drives the pocket, and the EP-133. The guitars also work while these are missing."""
+    jacks = c.get("drums", NO_DRUMS)["inputs"]
+    return ([("voice to pocket", ch.port(objs, "muse_vox_eq", "out", 0), ch.port(objs, "muse_gtr_pocket", "in", 2 + s)) for s in (0, 1)] +
+            [("EP-133 to drums", ch.input_port(objs, jacks[s % len(jacks)]), ch.port(objs, "muse_gtr_drumeq", "in", s)) for s in (0, 1)])
 
 
 if __name__ == "__main__":
     if "--check" in sys.argv:
         sys.exit(ch.check("guitar", CONFIG, wanted_links))
-    ch.run("guitar", BUS, PLUGINS, CONFIG, parameters, wanted_links, vocal_key)
+    ch.run("guitar", BUS, PLUGINS, CONFIG, parameters, wanted_links, optional)
