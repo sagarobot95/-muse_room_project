@@ -30,6 +30,8 @@ The studio starts when the dock is connected and stops when it is unplugged, whi
 | Command | What it does |
 |---|---|
 | `./muse_room.sh start` / `stop` | Start or stop by hand |
+| `./muse_room.sh quit` | Like `stop`, also when the dock started it (what the widget's Quit does) |
+| `./muse_room.sh hambe on\|off` | Load or unload Hambe's language model (about 17 GB of RAM, 10 GB of GPU memory) |
 | `./muse_room.sh status` / `logs` | See whether it is healthy, and recent messages |
 | `./muse_room.sh ui` | Open the control page, http://127.0.0.1:8770: record, takes, remix, 3D mix, share, meters. Without the dock it starts the page only |
 | `./muse_room.sh levels` | Show the level of every X8 input for 10 seconds |
@@ -43,11 +45,28 @@ The studio starts when the dock is connected and stops when it is unplugged, whi
 
 Turn off auto-start: `systemctl --user disable --now muse-room.service muse-room-login.service`
 
+## Top bar widget
+
+A microphone in the GNOME top bar: grey = off, orange = control page only, green = studio running, red with a clock = recording. Its menu opens the control
+page, loads or unloads Hambe's model, and quits the studio (during a take: second click, the take is saved first). `setup.sh` installs it; by itself:
+`./widget/install.sh`, remove with `--remove`. After installing press Alt+F2, type `r`, Enter (Wayland: log out and in). Made for GNOME 46.
+
+## Talk to Hambe about the mix
+
+The control page has a chat. Say what you hear ("the guitar is too quiet while I sing"), and Hambe changes the open remix. Every change has an Undo
+button, takes are never changed or deleted, and changes to the live sound wait for your click. Everything runs on this laptop.
+
+- The chat worker is `scripts/hambe.py` (container `muse-room-hambe`). What Hambe knows about mixing and your taste is in `config/hambe_mixing.md`.
+- The language model is the one part that is not in Docker: [colibri](https://github.com/JustVugg/colibri) in `~/colibri` (or `HAMBE_COLIBRI_DIR`), serving
+  on 127.0.0.1:8000, set up once with its own `coli setup`. `muse_room.sh start` and `ui` start it when it is not running. Without it only the chat is off.
+- After changing the guide or the model, run the exam: `docker compose exec -T hambe python3 /work/scripts/test_hambe.py`
+
 ## What is where
 | Path | Contents |
 |---|---|
 | `PROGRESS.md` | Decisions, verified facts, wiring, open questions, log |
 | `compose.yaml`, `docker/` | Containers |
+| `widget/` | Top bar widget |
 | `config/` | Sound settings. Edits to `vocal.json` and `guitar.json` apply live |
 | `scripts/` | Code that runs inside the containers |
 | `carla/` | Carla mixer projects |

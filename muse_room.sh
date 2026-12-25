@@ -1,8 +1,25 @@
 #!/usr/bin/env bash
-# muse_room control: start | stop | status | logs | ui | levels | guitar | drums | record | play | test | carla | build
+# muse_room control: start | stop | quit | hambe | status | logs | ui | levels | guitar | drums | record | play | test | carla | build
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 export MUSE_UID=$(id -u) MUSE_GID=$(id -g) MUSE_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+
+# Hambe's language model (colibri) is installed on the laptop itself. Start it unless it already runs. It gets a unit of its own, so it is
+# not stopped together with the studio: other Hambe sessions may be using it. Without colibri the studio works, only the chat stays off.
+hambe_model() {
+  local coli="${HAMBE_COLIBRI_DIR:-$HOME/colibri}/c/coli"
+  curl -sf -m 2 http://127.0.0.1:8000/v1/models >/dev/null && return 0
+  [ -f "$coli" ] || { echo "Hambe's model is not installed ($coli): the chat stays off"; return 0; }
+  systemctl --user is-active -q muse-hambe-model && return 0          # still loading
+  systemd-run --user --quiet --collect --unit=muse-hambe-model --working-directory="$HOME" python3 "$coli" start --no-browser \
+    && echo "starting Hambe's model" || echo "Hambe's model could not be started: the chat stays off"
+}
+
+# Frees its memory. Also stops a model that was not started by the studio, so only on request.
+hambe_stop() {
+  if systemctl --user is-active -q muse-hambe-model; then systemctl --user stop muse-hambe-model
+  else python3 "${HAMBE_COLIBRI_DIR:-$HOME/colibri}/c/coli" stop; fi
+}
 
 ui() { docker compose exec -T ui python3 /work/scripts/ui_client.py "$@"; }     # the control page does the work
 
@@ -11,13 +28,20 @@ case "${1:-}" in
     # Without this check Docker would create a folder where the socket should be.
     for _ in $(seq 30); do [ -S "$MUSE_RUNTIME_DIR/pipewire-0" ] && docker info >/dev/null 2>&1 && break; sleep 1; done
     [ -S "$MUSE_RUNTIME_DIR/pipewire-0" ] || { echo "PipeWire is not running" >&2; exit 1; }
+    hambe_model
     docker compose up -d --no-build --remove-orphans ;;
   stop)   docker compose stop -t 300 ui; docker compose down --timeout 5 ;;
+  quit)   # by hand or from the widget. The dock's service must end too, or it would still count as started
+    systemctl --user stop muse-room.service 2>/dev/null || true
+    "$0" stop ;;
+  hambe)  # on | off: only the language model
+    case "${2:-}" in on) hambe_model ;; off) hambe_stop ;; *) echo "usage: $0 hambe on|off" >&2; exit 2 ;; esac ;;
   status) docker compose ps ;;
   logs)   docker compose logs --tail 50 ;;
   levels) docker compose exec -T audio python3 /work/scripts/levels.py ;;
   ui)     # also without the dock: then only the page runs, for listening and remixing
-    [ -n "$(docker compose ps -q ui)" ] || { docker compose up -d --no-build --no-deps ui; sleep 3; }
+    hambe_model
+    [ -n "$(docker compose ps -q ui)" ] && [ -n "$(docker compose ps -q hambe)" ] || { docker compose up -d --no-build --no-deps ui hambe; sleep 3; }
     xdg-open http://127.0.0.1:8770 ;;
   guitar) ui guitar "${2:-}" ;;                     # acoustic | marshall | both
   drums)  ui drums "${2:-}" ;;                      # on | off | up | down
@@ -34,5 +58,5 @@ case "${1:-}" in
       -e DISPLAY -e XAUTHORITY=/run/xauth -e QT_X11_NO_MITSHM=1 \
       -v /tmp/.X11-unix:/tmp/.X11-unix:ro -v "${XAUTHORITY:-$HOME/.Xauthority}:/run/xauth:ro" \
       --name muse-room-carla audio carla ;;
-  *) echo "usage: $0 start|stop|status|logs|ui|levels|guitar|drums|record|play|test|carla|build" >&2; exit 2 ;;
+  *) echo "usage: $0 start|stop|quit|hambe|status|logs|ui|levels|guitar|drums|record|play|test|carla|build" >&2; exit 2 ;;
 esac

@@ -45,4 +45,6 @@ for unit in muse-room.service muse-room-login.service; do
 done
 systemctl --user daemon-reload
 systemctl --user enable muse-room.service muse-room-login.service 2>/dev/null
+# Top bar widget. A desktop widget cannot run in Docker: this copies four small text files into your home folder.
+if command -v gnome-shell >/dev/null; then ./widget/install.sh; fi
 echo "Done. muse_room starts when the dock is connected. To start it now: ./muse_room.sh start"

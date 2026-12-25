@@ -3,6 +3,7 @@
 remix.py prepare <take folder> <work folder>    rebuild voice, acoustic, Marshall and drums as separate tracks
 remix.py play <work folder> <seconds>           play them in the laptop headphones; settings.json is followed while playing
 remix.py save <work folder> <new take folder>   write the result as a new take
+remix.py measure <work folder> <json file>      how loud the instruments are against each other, for Hambe
 
 The tracks go through the same plugins and settings as in the live mix, so an unchanged remix equals the original mix.
 Levels in settings.json are dB relative to the original level.
@@ -27,6 +28,16 @@ PARTS = ("voice", "acoustic", "marshall", "drums")
 BLOCK = 1024
 CHUNK = 10 * RATE
 CEILING = 10 ** (-1 / 20)
+TONE = {"low": 0, "mid": 0, "high": 0}      # dB: boom and warmth below about 250 Hz, body around 800 Hz, clarity above about 3 kHz
+TONE_REACH = 2048
+
+
+def shape(x, tone):
+    """Gentle tone control. x has TONE_REACH extra frames on both sides, which are used up. No delay and no phase shift."""
+    size = 1 << int(np.ceil(np.log2(len(x))))
+    f = np.maximum(np.fft.rfftfreq(size, 1 / RATE), 1)
+    curve = (tone["low"] / (1 + (f / 250) ** 2) + tone["mid"] * np.exp(-0.5 * (np.log2(f / 800) / 0.8) ** 2) + tone["high"] / (1 + (3000 / f) ** 2))
+    return np.fft.irfft(np.fft.rfft(x, size, axis=0) * 10 ** (curve[:, None] / 20), size, axis=0)[TONE_REACH:len(x) - TONE_REACH]
 
 
 def through(plugins, name, parameters, source, target):
@@ -156,20 +167,25 @@ class Mixer:
         """Frames start to end with fixed settings. In 3D each instrument is placed by its ear filters."""
         space = settings.get("space") or {}
         placed = self.space is not None and space.get("on")
-        reach = spatial.REACH if placed else 0
-        a, b = max(0, start - reach), min(self.frames, end + reach)
         out, up = np.zeros((end - start, 2)), settings.get("lift", 0)
         for p, x in self.parts.items():
             s = settings.get(p) or {}
             if not s.get("on"):
                 continue
+            tone = (settings.get("tone") or {}).get(p)
+            shaped = tone and any(tone.values())
+            reach = spatial.REACH * bool(placed) + TONE_REACH * bool(shaped)
+            a, b = max(0, start - reach), min(self.frames, end + reach)
             if p == "voice" and settings.get("voice_now") and self.voice_now is not None:
                 x = self.voice_now
             y = x[a:b] * 10 ** (s["db"] / 20)
             if self.ride is not None and up and p in ("acoustic", "marshall"):
                 y = y * 10 ** (up * self.ride[a:b, None] / 20)
-            if placed:
+            if reach:
                 y = np.pad(y, ((a - (start - reach), end + reach - b), (0, 0)))
+            if shaped:
+                y = shape(y, tone)
+            if placed:
                 y = self.space.render(y, space.get(p) or spatial.SCENE[p])
             out += y
         return out
@@ -238,13 +254,54 @@ def save(work, new):
     with open(f"{new}/timeline.json", "w") as f:       # for cutting a video the same way, see edit.py
         json.dump({"source": s["source"], "source_started_unix": s.get("started"), "rate": RATE, "source_frames": m.frames, "frames": line.length, "keep": line.keep}, f, indent=2)
     with open(f"{new}/remix.json", "w") as f:
-        json.dump({"source": s["source"], "settings": {k: v for k, v in s.items() if k in PARTS + ("lift", "space", "edit", "voice_now")}}, f, indent=2)
+        json.dump({"source": s["source"], "settings": {k: v for k, v in s.items() if k in PARTS + ("lift", "space", "edit", "voice_now", "tone")}}, f, indent=2)
     with open(f"{new}/summary.txt", "w") as f:
         f.write("\n".join(lines) + "\n")
     with open(f"{new}/status", "w") as f:
         f.write("saved")
 
 
+
+def measure(work, target):
+    """Levels of the plain stereo mix in dB, from up to 16 pieces of 10 s spread over the song."""
+    m, s = Mixer(work), {**settings(work), "space": None}
+    names = [p for p in m.parts if (s.get(p) or {}).get("on")]
+    alone = {p: {**s, **{q: {**s[q], "on": q == p} for q in m.parts}} for p in names}
+    starts = np.unique(np.linspace(0, max(0, m.frames - CHUNK), min(16, -(-m.frames // CHUNK))).astype(int))
+    step, size = RATE // 10, 8192
+    f, w = np.fft.rfftfreq(size, 1 / RATE), np.hanning(size)
+    areas = {"low": f < 250, "mid": (f >= 250) & (f < 3000), "high": f >= 3000}
+    power, tone = {p: [] for p in names}, {p: np.zeros(3) for p in names}
+    rides = []
+    for a in starts:
+        n = min(CHUNK, m.frames - a) // step * step
+        if m.ride is not None:
+            rides.append(np.asarray(m.ride[a:a + n]).reshape(-1, step).mean(1))
+        for p in names:
+            x = m.block(a, n, alone[p])
+            power[p].append((x ** 2).mean(1).reshape(-1, step).mean(1))
+            y = x.mean(1)
+            y = y[:len(y) // size * size].reshape(-1, size) * w
+            spectrum = (np.abs(np.fft.rfft(y, axis=1)) ** 2).sum(0)
+            tone[p] += [spectrum[z].sum() for z in areas.values()]
+    power = {p: np.concatenate(v) for p, v in power.items()}
+    d = lambda v: round(10 * float(np.log10(max(float(v), 1e-12))), 1)
+    out = {"tone": {p: {k: d(v / max(tone[p].sum(), 1e-12)) for k, v in zip(areas, tone[p])} for p in names}}
+    if rides and "voice" in names:
+        silent = np.concatenate(rides) > 0.5
+        singing = ~silent
+        if singing.any():
+            v = power["voice"][singing].mean()
+            out["while_singing_vs_voice"] = {p: d(power[p][singing].mean() / max(v, 1e-12)) for p in names if p != "voice"}
+        if silent.any():
+            out["between_singing_vs_sung_voice"] = {p: d(power[p][silent].mean() / max(power["voice"][singing].mean() if singing.any() else 1, 1e-12)) for p in names if p != "voice"}
+    else:
+        top = max(v.mean() for v in power.values()) if names else 1
+        out["vs_loudest"] = {p: d(v.mean() / max(top, 1e-12)) for p, v in power.items()}
+    with open(target, "w") as f:
+        json.dump(out, f)
+
+
 if __name__ == "__main__":
     what, a, b = sys.argv[1:]
-    {"prepare": prepare, "play": lambda w, s: play(w, float(s)), "save": save}[what](a, b)
+    {"prepare": prepare, "play": lambda w, s: play(w, float(s)), "save": save, "measure": measure}[what](a, b)

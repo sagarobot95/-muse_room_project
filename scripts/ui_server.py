@@ -24,6 +24,7 @@ from recorder import RATE
 PARTS = ("voice", "acoustic", "marshall", "drums")          # as in remix.py
 VERSIONS = {"mix": "", "mix_speakers": "-speakers"}         # files of a take that can be shared, and the ending of their MP3
 FORMATS = {"mp3": "audio/mpeg", "wav": "audio/wav", "flac": "audio/flac", "m4a": "audio/mp4", "aiff": "audio/aiff"}
+TONE = {"low": 0, "mid": 0, "high": 0}                  # as in remix.py
 LIFT = 5                        # dB the guitar rises while the voice is silent, chosen by the user; the start of every new remix
 
 PORT = 8770
@@ -34,11 +35,154 @@ PAGE = "/work/scripts/ui.html"
 METERS = ["voice", "marshall", "acousticL", "acousticR", "drumsL", "drumsR", "vocalL", "vocalR", "bandL", "bandR"]
 
 
-meters = takes = None           # set at the start
+meters = takes = chat = None           # set at the start
 
 
 class Refused(Exception):
     """A request that cannot be done now. The text is shown to the user."""
+
+
+class Chat:
+    """The conversation with Hambe. hambe.py, in its own container, collects the messages here and answers through this same page.
+
+    Hambe can change the open remix, which can be undone. Changes to the live sound are only proposed: they need a click on the page.
+    """
+
+    def __init__(self):
+        self.new, self.messages, self.count = threading.Condition(), [], 0
+        self.waiting, self.taken, self.seen, self.model = [], 0, 0, "starting"
+
+    def add(self, who, text, **more):
+        self.count += 1
+        self.messages = [*self.messages[-59:], {"id": self.count, "who": who, "text": text, **more}]
+        return self.count
+
+    def status(self):
+        now = time.monotonic()
+        if self.taken and now - self.taken < 300:
+            return "thinking"
+        if now - self.seen > 15:
+            return "off"
+        return self.model
+
+    def state(self):
+        with self.new:
+            hide = lambda m: {k: v for k, v in m.items() if k not in ("before", "live", "work")}
+            return {"status": self.status(), "messages": [hide(m) for m in self.messages]}
+
+    def ask(self, text):
+        text = text.strip()[:1000]
+        if not text:
+            raise Refused("Type a message first.")
+        if takes.running():
+            raise Refused("Hambe waits while a take is recorded, so that nothing disturbs the sound.")
+        with self.new:
+            if self.waiting or self.status() == "thinking":
+                raise Refused("Hambe is still working on your last message.")
+            self.waiting.append(self.add("you", text))
+            self.new.notify_all()
+
+    def collect(self, model):
+        """For hambe.py: the next message, or nothing after a few seconds."""
+        with self.new:
+            self.seen, self.model, self.taken = time.monotonic(), model, 0
+            if model == "ready" and not takes.running():
+                self.new.wait_for(lambda: self.waiting, 5)
+                if self.waiting and not takes.running():
+                    self.waiting.clear()
+                    self.taken = time.monotonic()
+                    return {"messages": [{k: m.get(k) for k in ("id", "who", "text", "did")} for m in self.messages[-16:]]}
+            self.seen = time.monotonic()
+        return {"messages": []}
+
+    def say(self, body):
+        """Hambe's answer. What changed is worked out here from the settings, not taken from what the model says."""
+        before, live, did = body.get("before"), body.get("live"), []
+        r = takes.remix
+        if before and r and r["settings"] and body.get("work") == r["work"]:
+            did = differences(before, r["settings"])
+        with self.new:
+            self.add("hambe", str(body.get("text", ""))[:3000], did=did + [str(x)[:200] for x in body.get("notes", [])][:10], undo=bool(did), before=before, work=body.get("work"),
+                     live=clean_live(live) if live else None, proposal=describe_live(clean_live(live)) if live else None)
+            self.taken, self.seen = 0, time.monotonic()
+
+    def find(self, number):
+        for m in self.messages:
+            if m["id"] == number:
+                return m
+        raise Refused("That message is no longer there.")
+
+    def undo(self, number):
+        m = self.find(number)
+        if not m.get("undo") or not takes.remix or takes.remix["work"] != m["work"]:
+            raise Refused("That remix is no longer open.")
+        takes.set_remix({"settings": m["before"]})
+        m["undo"] = False
+        self.add("you", "(I pressed Undo: the mix is back to how it was before your change.)")
+
+    def apply(self, number):
+        m = self.find(number)
+        if not m.get("live"):
+            raise Refused("There is nothing to apply.")
+        if takes.running():
+            raise Refused("Stop the recording first.")
+        for part, v in m["live"].items():
+            for key, value in v.items():
+                change(part, key, value)
+        m["live"] = None
+        m["proposal"] = m["proposal"] + " (done)"
+
+
+def clean_live(live):
+    out = {}
+    for p, low, high in (("acoustic", -30, 12), ("marshall", -30, 12), ("drums", -40, 0)):
+        v = live.get(p) or {}
+        new = {}
+        if "on" in v:
+            new["on"] = bool(v["on"])
+        if "level" in v and float(v["level"]) == float(v["level"]):
+            new["level"] = round(max(low, min(high, float(v["level"]))), 1)
+        if new:
+            out[p] = new
+    if not out:
+        raise Refused("Nothing to propose.")
+    return out
+
+
+def describe_live(live):
+    return "Live sound: " + ", ".join(p + "".join([" " + ("on" if v["on"] else "off")] if "on" in v else []) + (f" at {v['level']:g} dB" if "level" in v else "") for p, v in live.items())
+
+
+def differences(a, b):
+    """The changes between two remix settings in plain words."""
+    out, sign = [], lambda v: f"{v:+g} dB"
+    clock = lambda s: f"{int(s) // 60}:{s % 60:04.1f}"
+    for p in PARTS:
+        if p in a and p in b:
+            if a[p]["on"] != b[p]["on"]:
+                out.append(f"{p.capitalize()} {'on' if b[p]['on'] else 'off'}")
+            if a[p]["db"] != b[p]["db"]:
+                out.append(f"{p.capitalize()} {sign(a[p]['db'])} → {sign(b[p]['db'])}")
+        x, y = (a.get("tone") or {}).get(p), (b.get("tone") or {}).get(p)
+        for k, word in (("low", "low end"), ("mid", "middle"), ("high", "clarity")):
+            if x and y and x[k] != y[k]:
+                out.append(f"{p.capitalize()} {word} {sign(x[k])} → {sign(y[k])}")
+        x, y = (a.get("space") or {}).get(p), (b.get("space") or {}).get(p)
+        if x and y and x != y:
+            out.append(f"{p.capitalize()} placed at {abs(y['az']):g}°{' left' if y['az'] > 0 else ' right' if y['az'] < 0 else ''}, width {y['width']:g}°, height {y['el']:g}°")
+    if a.get("lift") != b.get("lift"):
+        out.append(f"Guitar lift {a.get('lift', 0):g} → {b.get('lift', 0):g} dB")
+    if a.get("voice_now") != b.get("voice_now"):
+        out.append("Voice: today's sound" if b.get("voice_now") else "Voice: as recorded")
+    if (a.get("space") or {}).get("on") != (b.get("space") or {}).get("on"):
+        out.append("3D on" if b["space"]["on"] else "3D off")
+    x, y = a.get("edit") or {}, b.get("edit") or {}
+    if x.get("cuts") != y.get("cuts"):
+        out.append("Removed: " + ", ".join(f"{clock(c)} to {clock(d)}" for c, d in y["cuts"]) if y.get("cuts") else "All cuts put back")
+    for k, word in (("fade_in", "Fade in"), ("fade_out", "Fade out")):
+        if x.get(k) != y.get(k):
+            out.append(f"{word} {y.get(k, 0):g} s")
+    return out
 
 
 class Meters:
@@ -309,7 +453,8 @@ class Takes:
                     raise ValueError(f"exit code {r['process'].returncode}")
                 with open(f"{r['work']}/info.json") as f:
                     info = json.load(f)
-                start = {**info["original"], "lift": LIFT if info["can_lift"] else 0, "edit": edit.EMPTY}
+                start = {**info["original"], "lift": LIFT if info["can_lift"] else 0, "edit": edit.EMPTY,
+                         "tone": {p: dict(TONE) for p in PARTS if p in info["original"]}}
                 if info["can_voice_now"]:
                     start["voice_now"] = False
                 if info["can_3d"]:
@@ -354,6 +499,10 @@ class Takes:
                             s[k][p] = {a: number(place.get(a, s[k][p][a]), *spatial.LIMITS[a]) for a in spatial.LIMITS}
                 elif k in PARTS and k in s:
                     s[k] = {"on": bool(v.get("on", s[k]["on"])), "db": number(v.get("db", s[k]["db"]), -20, 12)}
+                elif k == "tone":
+                    for p, t in v.items():
+                        if p in PARTS and p in s[k]:
+                            s[k][p] = {b: number(t.get(b, s[k][p][b]), -9, 9) for b in TONE}
                 elif k == "edit":
                     seconds = self.remix["info"]["frames"] / RATE
                     if len(v.get("cuts", [])) > 100:
@@ -393,11 +542,24 @@ class Takes:
                 raise Refused("The remix could not be saved: " + (r.stderr.strip().split("\n") or [""])[-1][:200])
             self.remix["saved"] = new
 
+    def measure(self):
+        r = self.remix
+        if not r or not self.remix_ready():
+            raise Refused("Open a take for remixing first.")
+        out = f"{r['work']}/measured.json"
+        done = subprocess.run(["nice", "-n", "19", sys.executable, "/work/scripts/remix.py", "measure", r["work"], out], capture_output=True, text=True)
+        try:
+            with open(out) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            print("measure:", done.stderr[-800:])
+            raise Refused("The mix could not be measured.")
+
     def remix_state(self):
         if not self.remix:
             return None
         ready = self.remix_ready()
-        return {"ready": ready, "failed": self.remix["failed"], "settings": self.remix["settings"], "saved": self.remix["saved"],
+        return {"ready": ready, "work": self.remix["work"], "failed": self.remix["failed"], "settings": self.remix["settings"], "saved": self.remix["saved"],
                 "can_lift": ready and self.remix["info"]["can_lift"], "same": not ready or self.remix["info"]["same"]}
 
     def playing(self):
@@ -464,7 +626,8 @@ config_lock = threading.Lock()
 def mix():
     with open(CONFIG) as f:
         c = json.load(f)
-    return {"marshall": c["marshall"]["on"], "acoustic": c["acoustic"]["on"], "drums": c["drums"]["on"], "drums_level": c["drums"]["level"]}
+    return {"marshall": c["marshall"]["on"], "acoustic": c["acoustic"]["on"], "drums": c["drums"]["on"], "drums_level": c["drums"]["level"],
+            "acoustic_level": c["acoustic"]["level"], "marshall_level": c["marshall"]["level"]}
 
 
 def change(section, key, value):
@@ -499,6 +662,14 @@ def act(what, body):
         takes.set_remix(body)
     elif what == "remix_save":
         takes.save_remix()
+    elif what == "chat":
+        chat.ask(str(body.get("text") or ""))
+    elif what == "chat_say":
+        chat.say(body)
+    elif what == "chat_undo":
+        chat.undo(body.get("id"))
+    elif what == "chat_apply":
+        chat.apply(body.get("id"))
     elif what == "stop_play":
         takes.stop_playing()
     elif what == "guitar":
@@ -520,7 +691,7 @@ def act(what, body):
 
 
 def state():
-    return {"take": takes.current(), "takes": takes.list(), "player": takes.player_state(), "levels": meters.state(), "mix": mix(), **meters.info}
+    return {"take": takes.current(), "takes": takes.list(), "player": takes.player_state(), "levels": meters.state(), "mix": mix(), "chat": chat.state(), **meters.info}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -558,6 +729,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, size, FORMATS[m[4]], {"Content-Disposition": f'attachment; filename="{title}"'})
                 with open(path, "rb") as f:         # in pieces: a long WAV is hundreds of MB
                     shutil.copyfileobj(f, self.wfile, 1 << 20)
+            elif self.path in ("/api/chat/ready", "/api/chat/starting", "/api/chat/off"):
+                self.reply(200, chat.collect(self.path.rsplit("/", 1)[1]))
+            elif self.path == "/api/measure":
+                self.reply(200, takes.measure())
             elif self.path == "/api/state":
                 self.reply(200, state())
             else:
@@ -571,7 +746,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.trusted() or self.headers.get("Content-Type") != "application/json":
             return self.reply(403, {"error": "refused"})
         try:
-            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 10000)) or b"{}")
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 100000)) or b"{}")
             act(self.path.removeprefix("/api/"), body)
             self.reply(200, state())
         except Refused as e:
@@ -581,7 +756,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    takes, done = Takes(), threading.Event()
+    takes, chat, done = Takes(), Chat(), threading.Event()
     meters = Meters()
     signal.signal(signal.SIGTERM, lambda *_: done.set())
     signal.signal(signal.SIGINT, lambda *_: done.set())

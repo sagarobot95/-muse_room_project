@@ -1,0 +1,6 @@
+{
+  "uuid": "muse-room@local",
+  "name": "Muse Room",
+  "description": "Shows in the top bar whether the muse_room studio is running, and can open or quit it.",
+  "shell-version": ["46"]
+}

@@ -63,7 +63,7 @@ Phase 1, left to do:
   every second. Never send it to the laptop speakers (feedback).
 - `trim` in `config/vocal.json` is -12 dB because the user keeps the X8 gain peaking near 0 dBFS. Do not ask to change that gain.
 - Host footprint: Docker images, plus `muse-room.service`, `muse-room-login.service` and their enable links in `~/.config/systemd/user`, both written by
-  `setup.sh` from the templates in `systemd/`. No sudo, no udev rules.
+  `setup.sh` from the templates in `systemd/`, and the top bar widget (`~/.local/share/gnome-shell/extensions/muse-room@local`, source in `widget/`). No sudo, no udev rules.
 - Auto-start: the user service follows the dock's Ethernet adapter, which `setup.sh` detects. It runs only while the user is logged in.
 - `muse-room-login.service` covers logging in with the dock already connected, which systemd's device trigger misses.
 - Remove auto-start: `systemctl --user disable --now muse-room.service muse-room-login.service`.
@@ -157,7 +157,7 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
 - Audio and video of a take: prepared, see "Video alignment" above; the camera side is not built. Starting a take from the phone.
 - Where tempo comes from for synced delays (EP-133 MIDI clock is a candidate).
 - True-peak limiter before the -14 LUFS export.
-- Hambe's Qwen4-35B exceeds 12 GB VRAM. Test it alongside live audio and video.
+- Hambe alongside audio and video: measured with stand-ins on 2026-12-25, see the log. PROPOSED, not built: unload its model when a filmed take starts, load it after.
 - PipeWire's buffer is 1024 samples (about 21 ms). Lower it if live effects are monitored through the laptop.
 - Capture card must do 4K30 in NV12 (about 3.0 Gb/s). YUY2 needs about 4.0 Gb/s, too much for a 5 Gb/s USB port.
 
@@ -290,3 +290,31 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
   `mix_speakers.wav`, with the 3D mix only as an extra version labelled for headphones.
 - 2026-12-25: Live acoustic level 0 -> +6 dB, as in `take-mix3`. Not tested live yet (dock unplugged). Before: `config/presets/guitar-before-louder-acoustic-2026-12-25.json`.
   TODO with the user: the same for the Marshall, once there is a take with real electric guitar.
+- 2026-12-25: Chat with Hambe on the control page (Phase 2, plain-language control). `scripts/hambe.py` runs in its own container `muse-room-hambe` (host network,
+  read-only, no audio), collects messages from the page, asks colibri on 127.0.0.1:8000 (thinking off, about 4 s per answer), and uses the same page requests as the
+  buttons. The page enforces the limits: Hambe cannot record, delete or overwrite; every remix change can be undone; live level changes are only proposed
+  and need a click. What changed is worked out by the page, not taken from the model's words.
+- "Training" Hambe is not fine-tuning: it is the guide `config/hambe_mixing.md` (what words mean, what the user likes, limits, examples), measurements given with
+  every message (`remix.py measure`), and an exam, `scripts/test_hambe.py`. To teach something new: add a line to the guide and a question to the exam, run it.
+- Remix panel: Tone (low, middle, high per instrument, up to 9 dB either way), also used by Hambe.
+- `muse_room.sh start` and `ui` start Hambe's model when it is not running (systemd user unit `muse-hambe-model`, 12 s from cold). It is NOT stopped with the studio, since
+  other Hambe sessions may use it. Stop it with `python3 ~/colibri/c/coli stop`. It holds about 10 GB of GPU memory and 17 GB of RAM.
+  Not tested: starting it through the real dock event, and Hambe's effect on live sound while recording (the chat refuses messages during a take).
+- 2026-12-25: Exam 33 of 33, including follow-ups ("a bit more"), Hinglish and refusals. Found and fixed on the way: Hambe sometimes said it changed the mix without
+  doing so. Now it sees its real earlier actions, and an English claim without an action is caught and, if it persists, marked "Nothing was changed". The green
+  list under an answer is always what really changed. NEXT with the user: Marshall level, dock start, and whether they like Hambe's judgement by ear.
+- 2026-12-25: Top bar widget `widget/` (GNOME 46 extension, cannot run in Docker) and `muse_room.sh quit`, `hambe on|off`. Tested in a separate headless GNOME
+  with a pretend studio: all states, second click during a take, error message, off/on. `quit` was tested with stand-in commands only, `hambe off/on` for real
+  (back in 12 s). Not tested: on the user's own desktop, quitting the real studio with the dock connected.
+- 2026-12-25: COMPUTE CHECK for Phase 3, no camera or X8: 25 s runs of raw 4K30 NV12 from memory -> HEVC NVENC 120 Mb/s + 720p LUT preview (CPU) in Docker, a realtime
+  stand-in for the audio (deadline 10.67 ms at block 512), and Hambe answering non-stop.
+  | Run | Audio worst, missed | Video worst delay | CPU of 24 cores | GPU memory of 12.2 GB | Free RAM |
+  |---|---|---|---|---|---|
+  | Hambe unloaded + video | 5.8 ms, 0 | 0.01 s | 17% | 0.5 GB | 25 GB |
+  | Hambe loaded, quiet + video | 10.2 ms, 0 | 0.01 s | 14% | 10.5 GB | 7.8 GB |
+  | Hambe answering, no video | 13.4 ms, 30 of 2344 | - | 22% | 10.0 GB | 8.9 GB |
+  | Hambe answering + video | 14.5 ms, 114 of 2344 | 0.19 s | 54% | 10.5 GB | 8.0 GB |
+  Cause: while Hambe answers (GPU about 62 W) the laptop holds all CPU cores at 400-800 MHz, about 10 times slower, at 67 C, so not heat. Probably a firmware
+  or power limit. This also threatens live sound WITHOUT video. The video encoder itself is no problem (NVENC 35% busy, 18 W).
+  Film size at 120 Mb/s: 0.9 GB a minute. Export of 20 s (4K with LUT + 1080x1920) took 22 s. Not covered: the USB capture itself, real audio chains, long takes, heat.
+  MEMORY: a faulty first test (no end on one output) used 28 GB, and Linux killed Hambe's model. Give the video container a memory limit (2 GB was enough).

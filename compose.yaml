@@ -75,3 +75,25 @@ services:
       interval: 15s
       timeout: 10s
       start_period: 15s
+
+  hambe:                 # answers the chat on the control page, with the language model that runs on this laptop
+    image: muse-room-audio:local
+    user: "${MUSE_UID:-1000}:${MUSE_GID:-1000}"
+    container_name: muse-room-hambe
+    network_mode: host               # the model and the page only listen on 127.0.0.1
+    restart: on-failure:5
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: ["python3", "/work/scripts/hambe.py"]
+    volumes:
+      - ./scripts:/work/scripts:ro
+      - ./config:/work/config:ro
+    healthcheck:
+      test: ["CMD", "python3", "/work/scripts/hambe.py", "--check"]
+      interval: 15s
+      timeout: 10s
+      start_period: 15s
