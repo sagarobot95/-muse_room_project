@@ -548,3 +548,4 @@ button.lane-name { background: none; border: 0; padding: 0; text-align: left; cu
 @keyframes clap-now { 50% { background: #C93A18; transform: scale(1.05); } }
 @media (max-width: 1024px) { .record-side { width: 100%; } .clap-module { width: min(360px, 100%); } }
 @media (prefers-reduced-motion: reduce) { .clap-module.is-now { animation: none; } }
+.export-again { color: var(--accent-orange); font-weight: 700; }

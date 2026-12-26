@@ -172,9 +172,16 @@
     /** 600 heights between 0 and 1: of a whole take, or of one instrument in the open remix. */
     wave: (name) => waves[name] ??= MUSE.call('sound/wave/' + name).catch(() => { delete waves[name]; return []; }),
     stemWave: (work, id) => waves[work + id] ??= MUSE.call('sound/stem/' + TO[id]).catch(() => { delete waves[work + id]; return []; }),
-    /** Makes the file. Returns { file, size, url }. */
+    /** Makes the file, which can take minutes for a video: the studio says "making" until it is there. Returns { file, size, url }. */
     async prepare(name, version, format) {
-      const d = await MUSE.call(`sound/prepare/${name}/${version}/${format}`);
+      let d, lost = 0;
+      do {
+        try { d = await MUSE.call(`sound/prepare/${name}/${version}/${format}`); lost = 0; } catch (e) {
+          if (e.code !== 'offline' || ++lost > 3) throw e;             // one late answer is no reason to give up
+          d = { making: 0 };
+        }
+        if (!d.file) await new Promise((r) => setTimeout(r, 300));
+      } while (!d.file);
       return { ...d, url: `/api/sound/file/${name}/${version}/${format}` };
     },
   };

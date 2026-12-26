@@ -839,8 +839,9 @@
     $('bounce-progress').parentElement.classList.add('is-busy');
     try {
       const f = await sound.prepare(t.name, view.version, view.format);
-      Object.assign(el('a'), { href: f.url, download: f.file }).click();
-      line.textContent = `DONE // ${f.file}, ${(f.size / 1e6).toFixed(1)} MB, IN YOUR DOWNLOADS`;
+      const get = () => Object.assign(el('a', 'export-again', 'SAVE AGAIN'), { href: f.url, download: f.file });
+      get().click();
+      line.replaceChildren(`DONE // ${f.file}, ${(f.size / 1e6).toFixed(1)} MB, IN YOUR DOWNLOADS // `, get());        // the browser may have refused a download so long after the click
     } catch (e) {
       line.textContent = e.message;
     }

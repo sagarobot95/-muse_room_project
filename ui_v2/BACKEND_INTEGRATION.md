@@ -30,7 +30,7 @@ Every backend integration flows through **four isolated modules** with strict ow
 > - Tune mode: `sound.getState().tune` is `{ stage: idle | listening | working | ready | failed, slot, phase, phase_left, notes, sliders, playing, busy, name, error, saved, used }`; actions in `sound.tune`:
 >   `start, again, cancel, hear, adjust, save, use, remove` (`POST /api/sound/tune/…`). The page only shows the steps; `scripts/tune.py` works out the sound.
 > - Trim, cuts and fades: `sound.setEdit({ cuts: [[from, to]], fade_in, fade_out })`, in seconds of the take. They apply to the picture of a take too.
-> - Picture of a take: `take.video`, `take.delay`, shown by `camera.takeUrl(name)` in an iframe that is told `{ clock: { at, playing, delay } }`; `camera.setDelay(take, ms)`. Formats `mp4` and `mov` in `sound.prepare`, progress in `state.making` (0 to 1).
+> - Picture of a take: `take.video`, `take.delay`, shown by `camera.takeUrl(name)` in an iframe that is told `{ clock: { at, playing, delay } }`; `camera.setDelay(take, ms)`. Formats `mp4` and `mov` in `sound.prepare`, progress in `state.making` (0 to 1). `GET /api/sound/prepare/…` answers within about 4 seconds: `{ making }` while the file is being made (ask again), then `{ file, size }`.
 > - Reminder to clap: `#clap-box` in Window 3, only in record mode and with the camera connected; `CLAP NOW` during the first 15 seconds of a take with picture.
 > - Call mode: `adapters/call.js` (`MUSE.callMode`), `GET /api/call/state`, `POST /api/call/set { on, sound: "talk" | "perform", delay }`.
 > - Not built: posting to Instagram, TikTok and YouTube.

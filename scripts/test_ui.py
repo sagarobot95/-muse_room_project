@@ -105,6 +105,19 @@ with tempfile.TemporaryDirectory() as folder:
         app.mics.read()["talk"] and vocal_chain.load(voice=v)["reverb"] == {**json.loads(sung)["reverb"], "on": False} for v in ("voice", "voice2")))
     check("a new microphone keeps talk mode, nonsense is refused", app.mics.choose(app.mics.read(), {"voice": "dji1"})["talk"] and ask("/api/sound/talk", {"on": "yes"})[0] == 409)
     check("talk mode off: the user's reverb is back", ask("/api/sound/talk", {"on": False})[1]["talk"] is False and vocal_chain.load()["reverb"] == json.loads(sung)["reverb"])
+    real, calls = app.takes.share, []
+    def slow(*what):
+        calls.append(what)
+        time.sleep(1)
+        if what[2] == "mov":
+            raise app.Refused("The video could not be made.")
+        return f"{app.TAKES}/{name}/mix.wav", "song.mp4"
+    app.takes.share = slow
+    a = [app.takes.prepare(name, "mix", "mp4", wait=.2) for _ in range(2)]
+    check("a file that takes long: ask again, and it is made only once", a == [None, None] and app.takes.prepare(name, "mix", "mp4", wait=3)[1] == "song.mp4" and len(calls) == 1)
+    app.takes.prepare(name, "mix", "mov", wait=.1)
+    check("a second file has to wait, and trouble is told", ask(f"/api/sound/prepare/{name}/mix/mp4")[1]["error"].startswith("Another file") and ask(f"/api/sound/prepare/{name}/mix/mov")[1]["error"] == "The video could not be made.")
+    app.takes.share = real
     check("the voice sound is never touched", all(ask("/api/sound/channel", {"id": "voice", **w})[0] == 409 for w in ({"db": 3}, {"armed": True})) and open("/work/config/vocal.json").read() == sung)
     check("unknown and missing sources", all(ask("/api/sound/channel", {"id": p, "muted": True})[0] == 409 for p in ("x", "voice2")))
     check("the rest of the settings file is unchanged", len(open(app.CONFIG).read().split("\n")) == len(before.split("\n")) and json.load(open(app.CONFIG))["marshall"]["eq"] == json.loads(before)["marshall"]["eq"])

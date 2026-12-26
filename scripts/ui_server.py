@@ -316,6 +316,7 @@ class Takes:
         self.lock, self.process, self.folder, self.begun = threading.Lock(), None, None, None
         self.play_lock, self.player, self.waves = threading.RLock(), None, {}
         self.remix, self.marks = None, 0
+        self.order, self.order_lock = None, threading.Lock()       # the file that is being made: {what, thread, answer, trouble, ended}
         self.share_lock, self.maker, self.made = threading.Lock(), None, None          # made: how far the video is that is being made, 0 to 1
 
     def status(self, folder):
@@ -764,6 +765,33 @@ class Takes:
                     raise Refused("The file could not be made.")
         return path, title
 
+    def prepare(self, *what, wait=4):
+        """Like share, but answers after a few seconds in any case: a long song takes minutes, and no page waits that long. None: still being made, ask again."""
+        with self.order_lock:
+            o = self.order
+            if o and o["thread"].is_alive() and o["what"] != what:
+                raise Refused("Another file is being made. One moment.")
+            if not o or o["what"] != what or o["ended"] and time.monotonic() - o["ended"] > 20:         # an old answer that nobody fetched
+                o = self.order = {"what": what, "answer": None, "trouble": None, "ended": None}
+
+                def make():
+                    try:
+                        o["answer"] = self.share(*what)
+                    except Exception as e:
+                        o["trouble"] = e
+                    o["ended"] = time.monotonic()
+                o["thread"] = threading.Thread(target=make, daemon=True)
+                o["thread"].start()
+        o["thread"].join(wait)
+        if o["thread"].is_alive():
+            return None
+        with self.order_lock:
+            if self.order is o:
+                self.order = None
+        if o["trouble"]:
+            raise o["trouble"]
+        return o["answer"]
+
     def film(self, folder, version, path, title):
         """A video, with the look and the framing as they are now. Made again when one of them has changed."""
         now = {"look": look.read(), "framing": video.load(f"{folder}/framing.json"), "video": video.load(f"{folder}/timeline.json", {}).get("video")}
@@ -1083,6 +1111,9 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path.startswith("/api/wave/"):
                 self.reply(200, takes.wave(self.path.removeprefix("/api/wave/")))
             elif m := re.fullmatch(r"/api/(?:sound/)?(prepare|file)/([A-Za-z0-9_-]+)/([a-z_]+)/([a-z0-9]+)", self.path):
+                if m[1] == "prepare" and self.path.startswith("/api/sound/"):
+                    done = takes.prepare(*m.groups()[1:])
+                    return self.reply(200, {"file": done[1], "size": os.path.getsize(done[0])} if done else {"making": takes.made or 0})
                 path, title = takes.share(*m.groups()[1:])
                 size = os.path.getsize(path)
                 if m[1] == "prepare":
