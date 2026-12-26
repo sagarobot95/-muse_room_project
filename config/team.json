@@ -1,0 +1,7 @@
+{
+  "_doc": "Which model each expert runs on, best first. The next one is used when one fails or its limit is reached. claude and agy use your subscriptions through Hambe's runner (scripts/experts.py); local is the model on this laptop. For a studio without cloud, leave only [\"local\"]. _pause leaves a provider alone until that time.",
+  "_pause": {"agy": "2026-12-27T08:00"},
+  "sound": [["claude", "sonnet"], ["agy", "gemini-4-hydrogen-low"], ["local"]],
+  "light": [["claude", "sonnet"], ["agy", "gemini-4-hydrogen-low"], ["local"]],
+  "video": [["claude", "sonnet"], ["agy", "gemini-4-hydrogen-low"], ["local"]]
+}

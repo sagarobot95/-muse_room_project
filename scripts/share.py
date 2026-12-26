@@ -15,6 +15,17 @@ LOSSLESS = {"flac": ["-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample
 LARGEST = 15e6                  # bytes: WhatsApp takes audio up to 16 MB
 
 
+def gain(source):
+    """How much louder the sound must be, in dB, to be as loud as other music."""
+    out = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", source, "-af", "ebur128=peak=true", "-f", "null", "-"],
+                         capture_output=True, text=True, check=True).stderr
+    end = out[out.rindex("Summary:"):]
+    loud, peak = (float(re.search(p, end)[1]) for p in (r"I:\s+(-?[\d.]+|-inf) LUFS", r"Peak:\s+(-?[\d.]+|-inf) dBFS"))
+    if peak < -70:
+        raise ValueError("this mix is silent")
+    return min(LOUDNESS - loud, PEAK - peak)
+
+
 def make(source, target):
     kind, part = target.rsplit(".", 1)[1], target + ".part"
     if kind in LOSSLESS:
@@ -22,19 +33,13 @@ def make(source, target):
         subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", source, "-map_metadata", "-1", *how, part], check=True)
         os.replace(part, target)
         return
-    out = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", source, "-af", "ebur128=peak=true", "-f", "null", "-"],
-                         capture_output=True, text=True, check=True).stderr
-    end = out[out.rindex("Summary:"):]
-    loud, peak = (float(re.search(p, end)[1]) for p in (r"I:\s+(-?[\d.]+|-inf) LUFS", r"Peak:\s+(-?[\d.]+|-inf) dBFS"))
-    if peak < -70:
-        raise ValueError("this mix is silent")
-    gain = min(LOUDNESS - loud, PEAK - peak)
+    louder = gain(source)
     seconds = (os.path.getsize(source) - 44) / 6 / 48000
     rate = next((r for r in (320, 256, 192, 160) if r * 125 * seconds < LARGEST), 128)
-    subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", source, "-map_metadata", "-1", "-af", f"volume={gain:.2f}dB",
+    subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", source, "-map_metadata", "-1", "-af", f"volume={louder:.2f}dB",
                     "-c:a", "libmp3lame", "-b:a", f"{rate}k", "-f", "mp3", part], check=True)
     os.replace(part, target)
-    print(f"{gain:+.1f} dB, {rate} kbit/s")
+    print(f"{louder:+.1f} dB, {rate} kbit/s")
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@ Settings: /work/config/guitar.json, applied live. --check exits 0 only when ever
 import sys
 
 import carla_host as ch
+import mics
+import tunes
 
 CONFIG = "/work/config/guitar.json"
 BUS = "muse_guitar_bus"
@@ -25,6 +27,11 @@ PLUGINS = [
 
 
 NO_DRUMS = {"on": False, "inputs": ["epL", "epR"], "level": -10, "pan": 0}      # for presets made before the drums were added
+
+
+def load(config=CONFIG):
+    """The user's settings, with the tunings of other guitars laid over them if any are chosen."""
+    return tunes.guitars(ch.load(config), mics.read())
 
 
 def parameters(c):
@@ -71,13 +78,13 @@ def wanted_links(objs, c):
 
 
 def optional(objs, c):
-    """The voice that drives the pocket, and the EP-133. The guitars also work while these are missing."""
+    """The voices that drive the pocket, and the EP-133. The guitars also work while these are missing."""
     jacks = c.get("drums", NO_DRUMS)["inputs"]
-    return ([("voice to pocket", ch.port(objs, "muse_vox_eq", "out", 0), ch.port(objs, "muse_gtr_pocket", "in", 2 + s)) for s in (0, 1)] +
+    return ([("voice to pocket", ch.port(objs, n, "out", 0), ch.port(objs, "muse_gtr_pocket", "in", 2 + s)) for n in ("muse_vox_eq", "muse_vox2_eq") for s in (0, 1)] +
             [("EP-133 to drums", ch.input_port(objs, jacks[s % len(jacks)]), ch.port(objs, "muse_gtr_drumeq", "in", s)) for s in (0, 1)])
 
 
 if __name__ == "__main__":
     if "--check" in sys.argv:
-        sys.exit(ch.check("guitar", CONFIG, wanted_links))
-    ch.run("guitar", BUS, PLUGINS, CONFIG, parameters, wanted_links, optional)
+        sys.exit(ch.check("guitar", CONFIG, wanted_links, load))
+    ch.run("guitar", BUS, PLUGINS, CONFIG, parameters, wanted_links, optional, load=load, also=[mics.PATH])

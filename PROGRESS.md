@@ -27,9 +27,9 @@ Phase 1, left to do:
 |---|---|---|
 | 1 | X8 inputs, PipeWire, Carla channel strips, headphones | In progress |
 | 2 | IEM 3D audio, Qwen3 MCP bridge | In progress: 3D mix of recorded takes built, not yet judged by ear. Agent control not started |
-| 3 | 4K S-Log2 capture, LUT preview, exports | Blocked: no capture card |
-| 4 | Molus G60 Bluetooth control | Not started |
-| 5 | Dashboard, dock auto-start | Not started |
+| 3 | 4K S-Log2 capture, LUT preview, exports | Live view with LUTs works (2026-12-26). Recorder and exports not built. Delay between picture and sound: later, the user's choice |
+| 4 | Molus G60 control | Built 2026-12-26 through the user's light hub, background lights too: both pages and Hambe's chat |
+| 5 | Dashboard, dock auto-start | Page with five windows built 2026-12-26 on /v2/ (`ui_v2/`). UNVERIFIED with the X8: recording from it. Default page since 2026-12-26; the old one is /legacy |
 | 6 | YouTube / Instagram drafts | Not started |
 
 ## Confirmed by the user (2026-12-23)
@@ -96,7 +96,8 @@ Phase 1, left to do:
   Side effect seen: the X8 became the default sound output and input for the desktop.
 
 ### Other
-- Molus G60: https://github.com/aaditagrawal/zhiyun-light-control reports working Linux BLE control. Not tested here.
+- Molus G60: controlled by the user's own project `studio_light_hub` (outside this repo, on this laptop in `~/agentic_ws/studio_phone_hub`): a phone holds the Bluetooth
+  link and answers on the home network. This repo only uses its `GET /g60/state` and `POST /g60/set`. Its MCP server exists but is not used here.
 - Instagram draft via WhatsApp to Meta Muse: UNVERIFIED. Needs a manual fallback.
 
 ## PROPOSED X8 wiring (not yet tested)
@@ -159,7 +160,7 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
 - True-peak limiter before the -14 LUFS export.
 - Hambe alongside audio and video: measured with stand-ins on 2026-12-25, see the log. PROPOSED, not built: unload its model when a filmed take starts, load it after.
 - PipeWire's buffer is 1024 samples (about 21 ms). Lower it if live effects are monitored through the laptop.
-- Capture card must do 4K30 in NV12 (about 3.0 Gb/s). YUY2 needs about 4.0 Gb/s, too much for a 5 Gb/s USB port.
+- Capture 4K30 as MJPEG, not NV12: raw NV12 (3.0 Gb/s) loses frames on this laptop, see the log for 2026-12-26.
 
 ## Log
 - 2026-12-23: Plan reviewed, X8 input conflict found, dock identified as WD19, this file created.
@@ -294,7 +295,7 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
   read-only, no audio), collects messages from the page, asks colibri on 127.0.0.1:8000 (thinking off, about 4 s per answer), and uses the same page requests as the
   buttons. The page enforces the limits: Hambe cannot record, delete or overwrite; every remix change can be undone; live level changes are only proposed
   and need a click. What changed is worked out by the page, not taken from the model's words.
-- "Training" Hambe is not fine-tuning: it is the guide `config/hambe_mixing.md` (what words mean, what the user likes, limits, examples), measurements given with
+- "Training" Hambe is not fine-tuning: it is the guide `config/agents/sound.md` (until 2026-12-26 `config/hambe_mixing.md`) (what words mean, what the user likes, limits, examples), measurements given with
   every message (`remix.py measure`), and an exam, `scripts/test_hambe.py`. To teach something new: add a line to the guide and a question to the exam, run it.
 - Remix panel: Tone (low, middle, high per instrument, up to 9 dB either way), also used by Hambe.
 - `muse_room.sh start` and `ui` start Hambe's model when it is not running (systemd user unit `muse-hambe-model`, 12 s from cold). It is NOT stopped with the studio, since
@@ -318,3 +319,146 @@ Turn X8 STEREO LINK off for 5/6. The QC manual lists returns as grid input block
   or power limit. This also threatens live sound WITHOUT video. The video encoder itself is no problem (NVENC 35% busy, 18 W).
   Film size at 120 Mb/s: 0.9 GB a minute. Export of 20 s (4K with LUT + 1080x1920) took 22 s. Not covered: the USB capture itself, real audio chains, long takes, heat.
   MEMORY: a faulty first test (no end on one output) used 28 GB, and Linux killed Hambe's model. Give the video container a memory limit (2 GB was enough).
+- 2026-12-25: Hambe's own orchestrator (in `~/hambe`, outside this repo) is now Pi 1.11.0 in Docker instead of Claude Code, with the same rules; `hambe --claude` starts the old one.
+  Details, limits and tests: `~/hambe/HAMBE.md` section 3.1. The studio is NOT changed: its chat (`scripts/hambe.py`) still asks colibri directly.
+  NEXT, when the user says so: make Pi-Hambe the orchestrator here too. Keep the page's limits (no recording, deleting or overwriting by Hambe).
+- 2026-12-25: Hambe writes 29-31 tokens/s, against 84-97 on 2026-12-16. Cause: the CPU falls to 400-800 MHz as soon as the graphics card draws more than about 50 W. Power
+  profile and fewer threads did not help. The user says the charger and the dock were both connected earlier; the dock is unplugged now, so too little power is the first
+  thing to check: measure again with both connected. Not proven.
+- 2026-12-25: Hambe also has a desktop app now (`hambe --app`, or "Hambe" in the apps menu): pi-gui in Docker with the same rules, projects and threads. Outside this repo;
+  details, limits and tests: `~/hambe/HAMBE.md` section 3.1a. The studio is not a project in it yet and is not changed.
+- 2026-12-25: iPhone app for Hambe (`~/hambe/ios`, outside this repo): SwiftUI, built and tested in the simulator on GitHub's Macs, reaches the laptop through Tailscale in
+  Docker. Setup, build and limits: `~/hambe/ios/README.md`. NOT done yet: Tailscale sign-in, pairing, and installing on the real iPhone (free Apple ID, 7 days per signing).
+- 2026-12-25: Hambe's apps (outside this repo, pushed to its own repo) got two tabs: Chats (web search and planning, no files or commands; web search works there without
+  `/delulu` by the user's own request) and Projects (real work, rules unchanged). Yellow and rust theme on desktop and phone. A fix for the window stuck on "Starting Hambe..."
+  is in; its cause is likely (noVNC's video test), not proven. The iPhone app is built and all simulator tests passed (pairing on its second try, GitHub's Mac was slow).
+  Built app with the user's icon: `~/.local/share/hambe-app/ios/Hambe.ipa`.
+  NEXT, the user tests this on 2026-12-26: (1) reopen Hambe on the desktop, then a first real web question in Chats; (2) Tailscale on the iPhone and `hambe --phone-setup`;
+  (3) install the app on the iPhone: Sideloop in Docker with a spare Apple ID was proposed, the user has NOT decided, so do not install it yet; (4) start Hambe, `hambe --pair`.
+- 2026-12-26: Built Phase 4. `scripts/light.py` in the page's container asks the light hub every 2 s and sends changes; its address is `MUSE_LIGHT_HUB` in `.env` (never committed,
+  see `.env.example`). Without it the card is hidden and Hambe says there is no light. Only the key light is controlled, never the home's other lamps. Hambe changes it
+  directly, without a remix, with Undo; like all chat it waits during a take. The card also works during a take (not tested with a real one).
+  Hub rules to know: it joins quick changes and an "off" among them wins, so brightness is always sent with "on"; a colour sent together with "off" is ignored.
+  Checks: `test_light.py` 15 of 15 (pretend hub); in Chrome on the real light: slider, Daylight, chat "a bit warmer" (5600 -> 5100 K), Undo, off, no page errors.
+- 2026-12-26: The new light text made Hambe claim changes it had not made, for "more" after a restart of its worker (question 30: 6 of 6 before, 1 of 6 after). Fixed: `hambe.py` says that
+  earlier changes are finished, and the false-claim check knows more phrasings. Then 12 of 12. Last full exam 41 of 42: question 1 also raised the lift once, then passed 5 of 5
+  with the old and the new version, so chance. Exam parts do not run faster in parallel: the model answers one at a time. Use `test_hambe.py <first> <last>` for a part.
+- OPEN, for the hub: no password, so everyone in the Wi-Fi can use it; its phone's address is not fixed in the router, so it can change (then edit `.env` and run `./muse_room.sh ui`
+  after `docker compose up -d --no-deps ui`).
+- 2026-12-26: The user is waiting for an Elgato Cam Link 4K and will film with a Sony a7C. NEXT when it arrives, all UNVERIFIED: which formats it offers on Linux at 4K30 (NV12 is needed, see
+  Design gaps), that it runs through the dock next to the X8, clean HDMI output on the a7C, and the real delay between picture and sound. Keep Hambe unloaded while filming (compute check, 2026-12-25).
+- 2026-12-26: CAM LINK 4K + SONY A7C TEST, direct laptop USB port (5 Gb/s), no dock or X8, Hambe loaded but quiet, everything in Docker. Picture has no menus or icons and real 4K detail.
+  Formats: 4K up to 30 fps in NV12/YU12, 4K up to 60 in MJPEG, YUYV only up to 1080p. The camera sends about 29.97 new pictures a second.
+  | 4K30 mode | Length | Frames missing |
+  |---|---|---|
+  | NV12, nothing else running | 35 s | about 37 (28.86 a second) |
+  | NV12, 4 busy CPU cores | 9 s | 30 |
+  | NV12 + HEVC encoding | 45 s | 56 |
+  | MJPEG, 4 busy CPU cores | 25 s | 0 |
+  | MJPEG saved as is + HEVC NVENC 120 Mb/s | 15 s | 0 |
+  The driver reports no skipped or damaged frames, so they are lost before it; the exact cause is not known. Short NV12 runs can look perfect. MJPEG is about 110 Mb/s
+  (0.83 GB a minute), 8-bit 4:2:2, and looks slightly smoother in the noise than NV12. Its colours differ slightly in a plain conversion: set the colour matrix when building the LUT step.
+  Sound from the camera arrives on ALSA card `C4K` (48 kHz stereo). The first 4K run also stopped receiving frames after 9 s and had a black picture; not seen again, cause unknown, so the recorder must notice both.
+  NOT TESTED: through the dock with the X8, takes longer than 45 s, camera heat, delay between picture and sound, S-Log2 setting on the camera, other USB ports.
+- 2026-12-26: LIVE VIEW WITH LUTS built: container `muse-room-camera` (`scripts/camera.py`, `camera.html`, http://127.0.0.1:8771, this laptop only), shown as the Camera card on the control page.
+  It reads the Cam Link (1080p30 MJPEG) only while somebody watches, and the browser applies the LUT on the GPU. Strength, before/after line, all looks side by side, full screen.
+  LEVELS, measured by comparing NV12 with MJPEG: MJPEG is the same picture stretched from video levels (16-235) to 0-255, with BT.601 colours. The LUTs' black point (about 0.09) fits S-Log2's own
+  code values, so `x = (c * 219 + 16) / 255` must come before the LUT. The export must do the same. Brightness above 235 is lost in MJPEG (the top of S-Log2, where the LUTs are almost white).
+  LUTs: 22 files copied into `luts/` (not in git) from a set already on this laptop (folder `h6_sd_clean`): 11 looks for S-Log2 / S-Gamut3.Cine, each in a normal and a "Legacy" version. Legacy is the start value for the a7C: ASSUMED from the names, the user judges.
+  Tests: `docker compose exec -T camera python3 /work/scripts/test_camera.py --live`; in headless Chrome with the real camera, 30 pictures a second, and 64 colours through 3 LUTs within 0.52 of 255 of a separate calculation.
+  NOT TESTED: pulling the Cam Link out for real (only simulated), viewing during a take, the camera's picture profile (S-Log2 not confirmed by the user). The recorder needs the Cam Link too, and only one program can read it: record inside this container.
+- 2026-12-26: LIGHTING TRIAL for the user's reference, Joseph Solomon's videos (one soft key from the side, warm lamp glow on a cream wall, room lights off). Lights set through the light hub, judged on the live picture.
+  Fan bulbs flatten the scene: off. The hall passage bulbs give the warm glow on the wall from the right. The G60 is on the camera's right. Left at: hall 70% 2700 K, G60 35% 4200 K, fan off. The last mix was NOT judged on the user's face.
+  The a7C is on AUTO WHITE BALANCE: a hall change from 6500 to 2700 K moved the wall's red-blue difference to +39, and the camera took it back to +7 in 10 s. Exposure stayed fixed. Fix the white balance before choosing a mix or LUT.
+  The hub's readings for hall bulbs 5 and 7 were implausible before the trial (brightness 1, 25600 K): do not rely on them to restore a state. The fan bulbs were at 100% 3300 K, the G60 off (50%, 5500 K remembered).
+- 2026-12-26: PICTURE CONTROLS AND HAMBE'S EYES. `scripts/look.py` keeps one setting (LUT, strength, exposure, contrast, highlights, shadows, fade, saturation, warmth) in `config/look/look.json` (not in git) for the camera view,
+  the page (`/api/look`) and Hambe. Its `develop()` is the exact recipe and the one to use for the export; the shader in `camera.html` is the same (8 settings x 64 colours: at most 0.52 of 255 apart). Change both together.
+  Hambe has two new tools: `set_picture` and `look_at_picture` (the model takes images, one per request, all on this laptop). Undo covers the picture. Its guide is now `config/agents/video.md` and `style.md`: no training of the model itself, but written
+  knowledge with targets measured in 27 stills of Joseph Solomon's videos (middle 60%): average brightness 24-35, darkest 5-9, brightest 53-64, colourfulness 8-12, warmth +8 to +12, one side 1.1-1.6 times brighter.
+  Exam: 55 questions, 13 new, on a pretend room that reacts to the lamp. Every question passed in its latest run, in parts, not in one go. "make the acoustic warmer" had failed 2 of 6 times (volume raised too); after a new rule 7 of 7.
+  On the real picture Hambe was only asked whether it looks like the style: average 41, colourfulness 3, warmth +1, "too bright, too flat, too cool", a fair answer. NOT TESTED: Hambe setting the real lamp and picture for the style.
+  NEXT, the user's plan: move the setup into the studio room, bring the G60 closer, fix the white balance on the a7C (about 4000 K), then ask Hambe for the look and judge it.
+- 2026-12-26: THREE EXPERTS BEHIND HAMBE. The user's decision: Hambe orchestrates; sound engineer, lighting assistant and videographer are separate agents; for now they run on Claude and agy because the laptop is too weak,
+  and later, on a stronger computer, on local models trained with what was learned here. Built inside `scripts/hambe.py` (not with the Pi framework).
+  Hambe (local Qwen, only decides: about 3 s) -> expert (own guide in `config/agents/`, own tools, own memory of its jobs). Light works before video, and video can ask light for one change. One Undo covers the whole team.
+  `scripts/experts.py` runs on the laptop as user unit `muse-experts` and reuses `~/hambe/delegate` (runners, secret scanner) and `hambe-doctor` (billing): subscription only, no tools, text only. Socket: `$XDG_RUNTIME_DIR/muse-experts`.
+  Models in `config/team.json`: sound Claude Sonnet, light and video Sonnet through agy, each with the other as backup, local last. Timed on one small job: Claude Sonnet 2.8 s, agy Sonnet 5 s, agy Gemini 10-13 s.
+  PRIVACY: camera pictures and sound do not leave the laptop, so the cloud videographer judges by the measurements. Sending pictures would need the user's yes.
+  LEARNING: `memory/<expert>.md` = lasting preferences (tools `remember`, `forget`); `memory/journal.jsonl` = every job with system prompt, messages, tool calls, report, and the user's verdict (undone, applied). Both private. No training script yet.
+  Exam: 66 questions, 11 new; who gets the job is now checked too. Every question passed in its latest run on 2026-12-26, in parts (two failed first, "from now on record the guitar 2 db louder" and "forget what i said ...", and passed after a
+  guide change; most others ran before that change). `test_light.py` 19 of 19, `test_camera.py` (simulated) all passed. One real question through the page: 9 s. When Claude and agy were unreachable, the local model took over (seen by accident).
+  NOT TESTED: the team changing the real lamp or picture, start by the dock. (A reached limit: seen later that day, agy's Claude pool ran out during the exam and Claude took over.)
+- 2026-12-26: FUJIFILM FILM SIMULATIONS for S-Log2, ten looks in `luts/` (not in git), own row on the camera page, usable by Hambe's videographer. `scripts/film_luts.py` converts S-Log2 / S-Gamut3.Cine to F-Log2 C / F-Gamut C by the
+  published formulas and looks up Fujifilm's own LUT (package GFX ETERNA 55 v1.10, 65 grid). Checked: middle grey becomes F-Log2 C code 400, as in Fujifilm's data sheet; every look shows it at 115-120 of 255 without a tint;
+  the saved 33-grid files are on average under 0.8 of 255 away from the direct calculation (99% under 7.3). `test_camera.py` all passed, 32 LUTs load. Look questions of the exam: 11 of 11 (2 new).
+  Limits: the look is Fujifilm's, the sensor colours stay Sony's, no grain. It only fits when the a7C is on S-Log2 with Color Mode S-Gamut3.Cine (NOT confirmed by the user; picture profile 7 starts with S-Gamut). Not judged by the user yet.
+  KODAK: see the next entry.
+- 2026-12-26: KODAK FILM LOOKS, eleven, baked with spektrafilm 0.3.4 in a container without network (`scripts/kodak_luts.sh` repeats it; the script as a whole has NOT been run, its steps were run one by one), then S-Log3 -> S-Log2 in
+  `film_luts.py`. Photo films on Portra Endura paper, Vision3 on 2383 print film. The first Kodachrome and Ektachrome came out as negatives (slide film on printing paper): now scanned directly. Middle grey 122-124 of 255 in all.
+  They are simulations from data sheets, not made by Kodak; no grain or halation. Portra, Gold and Ultramax are close to each other. Not judged by the user yet.
+- 2026-12-26: agy PAUSED until 2026-12-27 08:00 at the user's request (`_pause` in `config/team.json`): all experts on Claude. A reached limit is now remembered until its own reset time.
+- 2026-12-26: LAYA HELPS HAMBE CHOOSE, the user's wish. Alone it was wrong in 7 of 30 answers with a confidence of 0.6 or more, so it only decides when it is sure AND the words name one expert's subject; otherwise Hambe decides.
+  Clear messages: about 0.5 s instead of 3 s. Checked on all earlier exam phrases (choice only) and a small set in full on Claude, to spare the user's limit. Laya does not choose between Claude and agy: that is the order in `team.json`, pauses and limits.
+- 2026-12-26: NEW PAGE CONNECTED (`ui_v2/`, http://127.0.0.1:8770/v2/), after the user's `ui_v2/BACKEND_INTEGRATION.md`: recording, film, mixing, spatial, export and Hambe work on the real studio. Differences from the document are listed at its top.
+  `./muse_room.sh ui` opens it; / is still the classic page. Checked: `test_ui.py` 28 of 28, `test_light.py` 28 of 28, `test_camera.py`; 76 clicks in the pretend studio (`?mock=1`) and four screen sizes; on the real studio by reading the page:
+  takes, tracks and 3D places of the open remix, live view 1080p at 24 pictures/s, compare and all looks; with the camera page, Hambe or the light hub missing, the rest goes on.
+  UNVERIFIED: recording, marks and live levels with the X8 (not connected), play and export pressed on a real take, the page on a real phone. NOT BUILT: MP4/MOV, posting, trim and cuts on the new page (link to the classic one).
+- 2026-12-26: BACKGROUND LIGHTS, on both pages and in Hambe's chat. `MUSE_BG_LIGHTS` in `.env` names the hub's lamp groups that may be changed, now hall_passage and fan_lights. Undo gives every lamp its own value back.
+  Checked on the real lamps only with the value they already had (fan lights 100 %). Exam 71-75 right, nine older questions right after one fix: the videographer had the lighting assistant switch the fan lights off by itself.
+  Now blocked in code: background lights change only when the user asks. Question 40 (hall lamps) has a new expected answer. Two hall lamps report an impossible colour (25600 K): their colour shows as the third lamp's until it is set once.
+- 2026-12-26: BLACK STRIP NEXT TO THE PICTURE in the export window, seen by the user, fixed: the box was wider than 16:9 and the camera page held its picture at the left. The boxes in the film and export windows are now exactly 16:9,
+  so the 9:16 crop is also measured on the picture. The pretend picture filled any box, which hid it: the check now measures the shape of the box at six window sizes.
+- 2026-12-26: THE NEW PAGE IS THE DEFAULT, the user's decision: http://127.0.0.1:8770 leads to /v2/, the old page (`scripts/ui.html`) is the legacy one on /legacy. Keep it: it is the only one with trim, cuts and fades. Recording from the new page with the X8 is still UNVERIFIED.
+- 2026-12-26: LIGHTS HAVE UPRIGHT SLIDERS instead of dials in the film window, brightness and warmth for each light, the user's wish. Drag, scroll or arrow keys; 0 is off. Checked in the pretend studio with a real mouse drag, 20 of 20 clicks; the real page shows the real values.
+- 2026-12-26: DJI WIRELESS MICROPHONES, the user's wish: as the voice instead of the SM7dB, or for a second singer, with the same sound. `scripts/mics.py` (choice, `config/mics.json`), `scripts/mic_match.py` (20 s matching EQ and level before the chain),
+  `vocal_chain.py 2` in the new container `vocal2` (same settings, own bus), more recorder tracks only when used, `voice2` in remix, 3D, Hambe and both pages, Voices card in Setup. The approved vocal settings are unchanged.
+  Checked in a private PipeWire with pretend devices, never the laptop's own sound: the SM7dB path gives the same sound as before (difference 122 dB below it), two DJI voices recorded without the X8, DJI with SM7dB, switching while running, match, record, remix and save
+  over the page's server. `test_mics.py` all ok, `test_ui.py` 39 of 39, `test_vocal.py` and `test_guitar.py` all ok, clicks all right. Matching a made-up dull lapel microphone: 4.8 dB average tone difference became 1.4 dB. The second chain takes about 13 % of one CPU core, also when unused.
+  The real receiver (USB 2ca3, "Wireless Microphone RX"): recognised, 2 channels, 48 kHz, 24 bit, audio only: no status of the transmitters over USB found. It was in MONO, both channels the same, so which microphone is on cannot be told until it is set to stereo.
+  UNVERIFIED: a take, matching and the delay with the real microphones; whether a transmitter that is off gives exact silence in stereo (the ON / OFF signs on the page rely on it).
+- 2026-12-26: TUNE MODE, the user's wish: `scripts/tune.py` (listening, arithmetic, before and after), `scripts/tunes.py` (saved tunings, laid over the user's settings), `scripts/tuning.py` (steps for the page). DECIDED by the user: a singer is tuned to their
+  own voice with the user's reverb and loudness, and the tuning recording is kept, on this laptop only (`config/tunes/`, not in git). Approved vocal and guitar files are never written. The user's own take is the example for loudness and broad brightness.
+  Before and after use a copy of the reverb, set to the loudness of the real one on a take, because the reverb plugin does not run on files. Live it is the real one.
+  Checked: `test_tune.py` with made-up singers; the user's own voice comes out as the approved sound, changed voices within 0.1 dB of the user's loudness. In the lab with pretend devices, over the page's server: all steps for a singer and an acoustic guitar,
+  saved, used live, recorded 1 dB from the user's loudness, remix the same as live, opened again, deleted. Clicks 20 of 20.
+  UNVERIFIED: with a real singer, a real second guitar, and by ear; before and after in the headphones; Hambe's adjust_tune in a real conversation.
+- 2026-12-26: PROPOSED, asked for by the user: CALL MODE, picture and sound of the studio as camera and microphone for video calls, in step. Found: Ubuntu's signed v4l2loopback 0.15.3 for this kernel is installed but not loaded, loading it needs sudo once.
+  Measured in a container: MJPEG 1080p30 with a LUT takes about 2.2 processor cores, 720p 1.4.
+- 2026-12-26: The user's design v7: wireless microphones on the stage of `ui_v2` (pictures cut from the user's mockup), menu with Mute, Solo and Tune on every part, TUNING badge. Microphones are chosen by clicking them.
+  DECIDED by the user: one singer has one microphone and one mono track. Fixed: a single singer on DJI 2 was refused while the receiver was in M. Now only two singers with one DJI each need S (each transmitter on its own channel, split into two mono tracks).
+  New: mute and solo for the voices (`muted` in `config/mics.json`). A muted voice leaves the headphones and `mix.wav`; `mix_vocal.wav` and the dry track go on. A new microphone is never muted, and a voice muted by a solo comes back when the solo ends.
+  Live since 22:45: the real page lists both real transmitters.
+  Checked in the lab with pretend devices: DJI 2 alone in M records and tunes; muted in the middle of a take -30.1 dB on its own track, -149 dB in the mix, 1 ms after the click; two singers in S the same; remix right. `test_mics.py`, `test_ui.py`, `test_tune.py`, clicks.
+  UNVERIFIED: with the real microphones; mute heard in the headphones.
+- 2026-12-26: Found by the user with a real DJI microphone: it was heard, but the page showed it as off. Cause: the page's level meter (ffmpeg on JACK) hears only silence after the block size changes, which happens when the studio starts or stops
+  while the page is already running. This hit all levels, not only the DJI. Now the meter starts again then. Lab, meter running first, then the vocal chain: before -180 dB, now -26 dB, also after the studio stops.
+  Also: on the stage faint now means only "not connected or off", as in the design. A microphone that is on but not in use is opaque, and `VOICE` / `VOICE 2` mark the ones in use.
+- 2026-12-26: TRIM, CUTS AND FADES in the mixing window of `ui_v2` (they were only on the legacy page). Drag over the tracks to choose a part: cut out or keep only this; start or end at the red line; exact times; put back; fades. The recording is never changed.
+  DECIDED by the user: trimming the sound trims the picture too, see the next entry.
+- 2026-12-26: DECIDED by the user: the experts' jobs are easy, so they run on Claude Sonnet and on agy's light model, to spend few tokens. `config/team.json`: all three Sonnet first, then agy `gemini-4-hydrogen-low` (the light one in Hambe's own list), then local.
+  One lighting job on Sonnet: about 2200 tokens in, 430 out, 4.5 s. A lower effort setting saved nothing worth it (396 out).
+  UNVERIFIED: `gemini-4-hydrogen-low` as an expert. agy is paused until 2026-12-27 08:00 as the user asked, so nothing was sent to it.
+- 2026-12-26: THE CAMERA IS RECORDED WITH EVERY TAKE (the user's yes). `scripts/video.py`, written by `camera.py`: the Cam Link's own JPEG pictures, unchanged and without a look, in `video.mjpeg`, and the time of each in `video.times`. The recorder and the
+  camera program meet through the file `recordings/.camera`. Without a camera the take is recorded as before and says "no picture". A trimmed mix gets its own list of pictures and shares the camera's file (hard link): nothing is copied or encoded again.
+  Export window: shows the recorded picture in step with the sound, MP4 (1080p with the look and the framing of that moment, or upright 1080x1920; AAC, as loud as the MP3) and MOV (untouched pictures and 24-bit sound, to edit). PICTURE EARLIER: how much later the
+  picture arrives than the sound; kept per take and used for new ones. NOT MEASURED yet on the real camera, starts at 0.
+  SIZE: about 0.9 MB a picture, 1.6 GB a minute. The recorder stops when less than 8 GB are free.
+  Checked: `test_trim.py` ALL OK (trimmed pictures within one picture of the sound, look of the file at most 4.4 of 255 beside the recipe); whole recordings in the lab with a pretend camera that turns white when the voice is muted: 12-32 ms beside the sound (one
+  picture is 33 ms); real Cam Link, 12 s: 357 pictures, 29.97 a second, none lost, first one after 0.15 s; playback on the real page with numbered pictures: right to one picture. `test_ui.py` 44 of 44, clicks of all windows.
+  UNVERIFIED: a real take with the user, the MOV in an editing program, what the Cam Link sends when the camera is off (a black picture is not kept).
+- 2026-12-26: CALL MODE (the user's yes). RECORD | CALL above the mixer in the recording window. Microphone "Muse Room": `scripts/call.py`, new container `call`. TALK: voices after the compressor, no reverb, no instruments. PERFORM: the buses of the headphones. A muted
+  voice or instrument is not heard in the call. SOUND LATER holds the sound back, one value for the studio camera and one for a webcam (start values 150 and 50 ms are GUESSES, to be set with a clap). While call mode is off the microphone stays, but silent.
+  Camera "Muse Room": `scripts/webcam.py` in the camera program, 1280x720 with the look, through the driver v4l2loopback (on the laptop, NOT LOADED yet: needs the user's password, commands in README.md). Settings in `config/look/call.json`, not in git.
+  Checked in the lab: delay asked 50 and 300 ms, measured 50.0 and 300.0; TALK is the voice before the reverb; muted voice gone; off is silent. Picture with a file in place of the driver: 30.0 a second, 60 ms on the way, look changed with a gap of 178 ms and without
+  closing the camera, Cam Link pulled out: last picture, then grey, then back by itself. Live: the desktop shows the microphone, the laptop's own one stays the default. Clicks 8 of 8.
+  UNVERIFIED: the driver itself, a real app (Zoom, Meet, OBS), colours in the app, the two delays, a real voice through the microphone (the receiver and the X8 were not connected).
+- 2026-12-26: SIX WINDOWS (design v8 by the user): setup, film, record, mixing, spatial, export. The page part of the record window was there; built for it: TALK MODE, `"talk"` in `config/mics.json`, `POST /api/sound/talk`, no reverb on both voices, also during a take. The approved preset and `vocal.json` are not written.
+  Lab, two singers: reverb (left minus right) -43 dB, in talk mode -240 dB (nothing), afterwards -42 dB again; the voice stays; a take that starts in talk mode is dry after 0.1 s; a remix of a take with a switch in it equals the mix. `test_ui` 47 of 47, `test_mics`, `test_tune`, `test_trim`, `test_camera` ok, clicks 78 of 78.
+  Also: REC // A/V only when pictures of the camera really arrive, STBY // A/V only with the Cam Link plugged in; the meters are named after what they show; RECORD | CALL moved from the setup window to the record window, its TALK and PERFORM are now VOICE ONLY and FULL MIX.
+  Social media buttons stay placeholders until the user has set up the connection. UNVERIFIED: talk mode with a real voice; the first real take with picture and its export, which is the next step with the user.
+- 2026-12-26: SYNC. The user saw the picture behind the sound. Two causes. (1) The recording: 40 ms, measured on two claps of a real take (hands meet 32-65 and 17-48 ms after the sound); set for that take and as the default. (2) The preview of the page, about 300 ms: it assumed that the sound starts 0.4 s after PLAY,
+  on the headphones it is 0.1 s. The players now tell when their sound really begins (`pw.play`), within 3 ms in the lab, and the picture allows for its own loading time.
+  MP4/MOV: with a shift, about 200 of 1053 pictures were shown twice and as many left out; now none (`Film.steady`).
+  Without a clap: every take also records the camera's own microphone (`camera.wav`). `video.lateness` finds how much later it has the same sound; after PICTURE EARLIER was set once on such a take, later takes set themselves. Lab: 60 ms given, 60.0 found; works with an acoustic guitar alone; says nothing when it is not clear.
+  A box in the record window reminds to clap. UNVERIFIED: the camera's sound in a real take (the hub was packed away), and the first setting that teaches it.
+- 2026-12-26: Unplugging a USB microphone at 23:45 stopped the clock of the whole laptop's sound, Chrome too (PipeWire 1.0.5). Pausing the headphone output started it again; the studio now does that itself after 6 s (`pw.wake`). The finding of it is tested, a real unplugging is UNVERIFIED.

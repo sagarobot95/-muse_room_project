@@ -16,7 +16,7 @@ ORDER = 7
 TAPS = 512
 BASS = 150
 REACH = 2048 + TAPS             # samples of sound needed before and after a block
-SCENE = {"voice": {"az": 0, "width": 30, "el": 0}, "acoustic": {"az": 35, "width": 30, "el": 0},
+SCENE = {"voice": {"az": 0, "width": 30, "el": 0}, "voice2": {"az": -18, "width": 30, "el": 0}, "acoustic": {"az": 35, "width": 30, "el": 0},
          "marshall": {"az": -35, "width": 0, "el": 0}, "drums": {"az": 180, "width": 130, "el": 0}}
 LIMITS = {"az": (-180, 180), "width": (0, 180), "el": (-40, 90)}
 

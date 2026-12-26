@@ -1,6 +1,6 @@
-"""Runs in the audio container. Keeps the Tascam X8 on its 8-channel "pro-audio" profile, and connects the EP-133.
+"""Runs in the audio container. Keeps the Tascam X8 on its 8-channel "pro-audio" profile, connects the EP-133, and keeps a DJI receiver at full level.
 
---check exits 0 only when PipeWire is reachable and the X8 shows an 8-channel source.
+--check exits 0 only when PipeWire is reachable and the X8 shows an 8-channel source, or the voice is a DJI microphone and its receiver is there.
 """
 import glob
 import signal
@@ -8,7 +8,8 @@ import subprocess
 import sys
 import time
 
-from pw import EP_STANDIN, X8, dump, ep133_node, lock_block_size, props
+import mics
+from pw import EP_STANDIN, X8, dji_node, dump, ep133_node, lock_block_size, node_id, ports, props
 
 
 def x8_card(objs):
@@ -24,6 +25,19 @@ def x8_source_channels(objs):
         if p.get("media.class") == "Audio/Source" and X8 in p.get("node.name", ""):
             return int(p.get("audio.channels") or 0)
     return 0
+
+
+def dji(objs):
+    """The desktop's own volume of the receiver would change the matched level, so it stays at 100 %."""
+    name = dji_node(objs)
+    if not name:
+        return "not connected"
+    node = next(o for o in objs if o["id"] == node_id(objs, name))
+    now = [p for p in ((node["info"].get("params") or {}).get("Props") or []) if "channelVolumes" in p]
+    if now and (now[0].get("mute") or any(abs(v - 1) > 1e-3 for v in now[0]["channelVolumes"])):
+        subprocess.run(["wpctl", "set-volume", str(node["id"]), "1.0"], check=True, timeout=8)
+        subprocess.run(["wpctl", "set-mute", str(node["id"]), "0"], check=True, timeout=8)
+    return "ready" if len(ports(objs, name, "out")) == 2 else "has one channel only: set the receiver to stereo"
 
 
 def use_all_channels(card):
@@ -77,7 +91,8 @@ class Ep133:
 def main():
     if "--check" in sys.argv:
         try:
-            sys.exit(0 if x8_source_channels(dump()) == 8 else 1)
+            objs = dump()
+            sys.exit(0 if x8_source_channels(objs) == 8 or mics.wireless(mics.read()["voice"]) and dji_node(objs) else 1)
         except Exception as e:
             print(e)
             sys.exit(1)
@@ -101,7 +116,7 @@ def main():
                 state = "switching the X8 to 8 channels"
             else:
                 state = f"X8 ready: {x8_source_channels(objs)} input channels"
-            state += "; EP-133 " + ep.update(objs)
+            state += "; EP-133 " + ep.update(objs) + "; DJI microphones " + dji(objs)
         except Exception as e:
             state = f"problem: {e}"
         if state != last:

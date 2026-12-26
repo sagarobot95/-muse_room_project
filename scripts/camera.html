@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>muse_room camera</title><link rel="icon" href="data:,">
+<style>
+:root{--bg:#15171a;--card:#1f2226;--line:#343940;--text:#f0f1f2;--dim:#a9b0b8;--hot:#ffb02e;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1500px;margin:0 auto;padding:16px}.in body{background:var(--card)}.in main{padding:0}.in{overflow:hidden}
+#view{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden}#view:fullscreen{border-radius:0;display:grid;place-items:center}
+#pic{position:relative;width:100%;aspect-ratio:16/9}#view:fullscreen #pic{width:min(100vw,177.78vh)}canvas{width:100%;height:100%;display:block}
+#msg{position:absolute;inset:auto 12px 12px;margin:0;padding:10px 14px;background:#000c;color:var(--hot);border-radius:8px}
+#line{position:absolute;inset:0;width:100%;height:100%;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:ew-resize}
+#line::-webkit-slider-runnable-track{height:100%}#line::-webkit-slider-thumb{-webkit-appearance:none;width:3px;height:100%;background:#fff}#line::-moz-range-thumb{width:3px;height:100%;border:0;border-radius:0;background:#fff}
+.bare,.bare body,.bare main,.bare #view{height:100%;background:#000}.bare main{max-width:none;padding:0}.bare .row,.bare #ctl{display:none}.bare #view{border-radius:0;aspect-ratio:auto;width:100%;display:grid;place-items:center}.bare #pic{width:min(100vw,177.78vh)}
+.tag{position:absolute;top:10px;padding:2px 10px;background:#000a;border-radius:6px;font-size:14px;pointer-events:none}
+#tiles{position:absolute;inset:0;display:grid}#tiles button{background:none;border:1px solid #000;border-radius:0;padding:6px;display:flex;align-items:flex-end;color:#fff;font-size:14px}#tiles button:hover,#tiles [aria-pressed=true]{box-shadow:inset 0 0 0 3px #6cb2ff}#tiles span{background:#000a;border-radius:5px;padding:1px 8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}button{font:inherit;color:var(--text);background:#2b3036;border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer}
+button:hover{background:#363c43}button:disabled{opacity:.45;cursor:default}.row button[aria-pressed=true]{background:#e8eaec;color:#15171a;border-color:#e8eaec}:focus-visible{outline:3px solid #6cb2ff;outline-offset:2px}
+.film{flex-basis:100%;margin:0}.film>small{flex:0 0 72px}#ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:2px 28px;margin-top:12px}#ctl label{display:grid;grid-template-columns:100px 1fr 74px;gap:12px;align-items:center;color:var(--dim)}#ctl input{width:100%;height:28px;margin:0;accent-color:#6cb2ff}output{color:var(--text);text-align:right;font-variant-numeric:tabular-nums}small{color:var(--dim)}#fps{margin-left:auto}
+</style></head><body><main>
+<div id="view"><div id="pic"><canvas id="c" width="1920" height="1080" role="img" aria-label="Live picture from the camera"></canvas><div id="tiles" hidden></div>
+<input id="line" type="range" min="0" max="1" step="0.001" value="0.5" aria-label="Position of the dividing line" hidden><span class="tag" id="t0" style="left:10px" hidden>Camera</span><span class="tag" id="t1" style="right:10px" hidden></span></div><p id="msg" role="status">Connecting to the camera…</p></div>
+<div class="row" id="looks" role="group" aria-label="LUT"></div>
+<div id="ctl"></div>
+<div class="row"><button id="reset">Reset sliders</button><button id="cmp" aria-pressed="false">Compare</button><button id="all" aria-pressed="false">All looks</button><button id="full">Full screen</button></div>
+<div class="row" id="kind"><small>LUTs made for</small><button data-old="1">a7C and older</button><button data-old="">a7S III and newer</button><small id="fps"></small></div>
+</main><script>
+const $=i=>document.getElementById(i),OLD=/[\s_-]*(legacy|leg)\b/i;
+if(parent!==window)document.documentElement.classList.add("in");if(location.search==="?view")document.documentElement.classList.add("bare"); // bare: only the picture, for the new page (ui_v2), which has its own controls
+const CTL={strength:["LUT strength",0,100,1,"%"],exposure:["Exposure",-2,2,.1," stops"],contrast:["Contrast",-100,100,1,""],highlights:["Highlights",-100,100,1,""],shadows:["Shadows",-100,100,1,""],fade:["Faded blacks",0,100,1,""],saturation:["Saturation",-100,100,1,""],warmth:["Warmth",-100,100,1,""]},zero=k=>k==="strength"?100:0;
+let S=Object.fromEntries(Object.keys(CTL).map(k=>[k,zero(k)])),names=[],cur="",old=localStorage.old!=="",grid=false,split=false,alive=null,last=0,shown=0,trouble="",black=false;
+const nice=n=>n.replace(OLD,"").replace(/\s*a7s3\s*/i," ").replace(/\s*sl2sg3c\s*/i," ").replace(/([a-z])([A-Z])/g,"$1 $2").trim(),paired=()=>names.some(n=>OLD.test(n))&&names.some(n=>!OLD.test(n));
+const twin=n=>names.some(m=>m!==n&&nice(m)===nice(n)),list=()=>paired()?names.filter(n=>OLD.test(n)===old||!twin(n)):names,FILM={"Fuji ":"Fujifilm","Kodak ":"Kodak"},film=n=>Object.keys(FILM).find(f=>n.startsWith(f))||"",tell=()=>{const t=trouble||(black?"The picture is black. Is the camera on and the lens cap off?":"");$("msg").textContent=t;$("msg").hidden=!t};
+
+// Drawing. The look of a picture is worked out on the graphics card.
+const gl=$("c").getContext("webgl2",{alpha:false,antialias:false,preserveDrawingBuffer:true});let P,U={},cam,luts={};
+function setup(){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));gl.attachShader(P,o)};P=gl.createProgram();
+ sh(gl.VERTEX_SHADER,`#version 300 es
+ out vec2 at;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;at=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0,1);}`);
+ sh(gl.FRAGMENT_SHADER,`#version 300 es
+ precision highp float;precision highp sampler3D;in vec2 at;out vec4 o;uniform sampler2D cam;uniform sampler3D lut;uniform float size,split,strength,exposure,contrast,highlights,shadows,fade,saturation,warmth;
+ const float A=.432699,B=.646596,C=.037584,D=.030001,E=5.; // Sony S-Log2. The whole recipe is look.py's develop(): change both together
+ vec3 lightOf(vec3 v){vec3 y=(v*1023.-64.)/876.;return mix((y-D)/E,pow(vec3(10),(y-B)/A)-C,step(D,y));}
+ vec3 codeOf(vec3 l){vec3 y=mix(l*E+D,A*log(max(l,0.)+C)/log(10.)+B,step(0.,l));return(y*876.+64.)/1023.;}
+ vec3 look(vec3 p){vec3 x=(p*219.+16.)/255.; // back to the camera's own levels, which the LUTs expect
+  if(exposure!=0.||warmth!=0.)x=codeOf(lightOf(x)*exp2(exposure+vec3(.5,0,-.5)*warmth));
+  vec3 c=clamp((x*255.-16.)/219.,0.,1.);if(size>0.)c=mix(c,texture(lut,(clamp(x,0.,1.)*(size-1.)+.5)/size).rgb,strength);c=clamp(c,0.,1.);
+  if(contrast!=0.){float g=exp2(contrast);c=mix(1.-.6*pow((1.-c)/.6,vec3(g)),.4*pow(c/.4,vec3(g)),step(c,vec3(.4)));}
+  float y=dot(c,vec3(.2126,.7152,.0722)),n=y+.9*y*(1.-y)*(shadows*(1.-y)*(1.-y)+highlights*y*y);c*=n/max(y,1e-4);
+  c=clamp(n+(c-n)*(1.+saturation),0.,1.);float f=fade*.15;return f+c*(1.-f);}
+ void main(){vec3 c=texture(cam,at).rgb;o=vec4(at.x<split||split<0.?c:look(c),1);}`);
+ gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(P));gl.useProgram(P);for(const n of["cam","lut","size","split",...Object.keys(CTL)])U[n]=gl.getUniformLocation(P,n);gl.uniform1i(U.lut,1);
+ cam=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,cam);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)}
+const load=n=>luts[n]??=(async()=>{const r=await fetch("/lut/"+encodeURIComponent(n));if(!r.ok)throw Error((await r.json()).error);const b=await r.arrayBuffer(),size=new DataView(b).getUint32(0,true),tex=gl.createTexture();
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_3D,tex);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,k,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.texImage3D(gl.TEXTURE_3D,0,gl.RGB16F,size,size,size,0,gl.RGB,gl.FLOAT,new Float32Array(b,4));luts[n].ready={size,tex};draw()})().catch(e=>{luts[n].failed=e.message;pick(cur)});
+function one(n,x,y,w,h,s){const l=n&&luts[n]&&luts[n].ready;gl.viewport(x,y,w,h);gl.uniform1f(U.size,l?l.size:0);gl.uniform1f(U.split,s);if(l){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_3D,l.tex)}gl.drawArrays(gl.TRIANGLES,0,3)}
+function draw(){if(!shown)return;for(const k in CTL)gl.uniform1f(U[k],k==="exposure"?S[k]:S[k]/100);const W=$("c").width,H=$("c").height;if(!grid)return one(cur,0,0,W,H,split?+$("line").value:0);
+ const L=["",...list()],k=Math.ceil(Math.sqrt(L.length)),w=W/k,h=H/k;gl.viewport(0,0,W,H);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);L.forEach((n,i)=>one(n,Math.round(i%k*w),Math.round(H-(Math.floor(i/k)+1)*h),Math.round(w),Math.round(h),0))}
+const tiny=Object.assign(document.createElement("canvas"),{width:16,height:9}).getContext("2d",{willReadFrequently:true});
+function show(bitmap){gl.activeTexture(gl.TEXTURE0);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);if(grid)gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,grid?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+ if(shown++%30===0){tiny.drawImage(bitmap,0,0,16,9);black=tiny.getImageData(0,0,16,9).data.every((v,i)=>i%4===3||v<4);tell()}draw()}
+
+// The live stream: a length, then a picture or a message. Only the newest picture is shown, so the view never falls behind.
+async function live(){const me=alive=new AbortController();let next=null,work=false;
+ const paint=async()=>{if(work)return;work=true;while(next&&alive===me){const j=next;next=null;try{const b=await createImageBitmap(new Blob([j],{type:"image/jpeg"}),{colorSpaceConversion:"none",premultiplyAlpha:"none"});show(b);b.close();count++}catch(e){console.warn("picture skipped",e)}}work=false};
+ const got=d=>{if(d[0]===255){if(trouble){trouble="";tell()}next=d;paint()}else{trouble=JSON.parse(new TextDecoder().decode(d)).problem;tell()}};
+ try{const r=(await fetch("/live",{signal:me.signal})).body.getReader();let head=new Uint8Array(4),h=0,body=null,n=0;
+  for(;;){const{value:v,done}=await r.read();if(done)break;let i=0;while(i<v.length){if(!body){head[h++]=v[i++];if(h===4){body=new Uint8Array(new DataView(head.buffer).getUint32(0,true));n=h=0}}else{const k=Math.min(v.length-i,body.length-n);body.set(v.subarray(i,i+k),n);i+=k;n+=k;if(n===body.length){got(body);body=null}}}}}catch{}
+ if(alive===me){trouble="The camera view is not running.";tell();setTimeout(()=>alive===me&&live(),1500)}}
+let count=0,rate=0;setInterval(()=>{rate=Math.round(count/2);$("fps").textContent=trouble?"":count/2>=1?Math.round(count/2)+" pictures a second":"";count=0},2000);
+document.onvisibilitychange=()=>{if(document.hidden){const a=alive;alive=null;a&&a.abort()}else if(!alive){if(!TAKE)live();refresh();clearTimeout(followT);follow()}};
+
+// The picture of a take, for the export window (?view&take=...): the page says where the sound is, and the picture that belongs there is shown. late: how long a picture takes to get here and onto the screen.
+const TAKE=new URLSearchParams(location.search).get("take");let clock={at:0,playing:false,delay:0},since=0;
+async function recorded(){let times;try{const r=await fetch(`/take/${TAKE}/times`);if(!r.ok)throw 0;times=new Float64Array(await r.arrayBuffer())}catch{trouble="The picture of this take cannot be read.";return tell()}
+ let have=-1,late=.04;const step=async()=>{const t=clock.at+(clock.playing?(performance.now()-since)/1000+late:0)+clock.delay/1000,begun=performance.now();let a=0,b=times.length-1;while(a<b){const m=(a+b)>>1;(times[m]+times[m+1])/2<t?a=m+1:b=m}
+  if(a!==have&&!document.hidden){try{const r=await fetch(`/take/${TAKE}/${a}`),i=await createImageBitmap(await r.blob(),{colorSpaceConversion:"none",premultiplyAlpha:"none"});show(i);i.close();have=a;count++;late+=(Math.min(.2,(performance.now()-begun)/1000+.016)-late)*.2}catch{}}requestAnimationFrame(step)};step()}
+
+// Controls
+function pick(n){cur=n;if(n)load(n);const L=list(),bad=n&&luts[n]&&luts[n].failed;$("looks").replaceChildren(button("",!cur),...["",...Object.keys(FILM)].flatMap(f=>{const G=L.filter(n=>film(n)===f);if(!G.length)return[];
+  const g=document.createElement("div"),t=document.createElement("small");g.className="row film";g.setAttribute("role","group");t.textContent=FILM[f]||"Looks";g.setAttribute("aria-label",t.textContent);g.append(t,...G.map(q=>{const b=button(q,q===cur);b.textContent=nice(q.slice(f.length));return b}));return[g]}));
+ if(!names.length)$("looks").append(Object.assign(document.createElement("small"),{textContent:"No LUTs yet: put .cube files in the project's luts folder."}));if(bad)$("looks").append(Object.assign(document.createElement("small"),{textContent:bad}));
+ const T=["",...L],k=Math.ceil(Math.sqrt(T.length));$("tiles").style.gridTemplate=`repeat(${k},1fr)/repeat(${k},1fr)`;$("tiles").replaceChildren(...T.map(q=>{const b=button(q,q===cur);const s=document.createElement("span");s.textContent=b.textContent;b.replaceChildren(s);return b}));$("tiles").hidden=!grid;if(grid)L.forEach(load);
+ $("all").setAttribute("aria-pressed",grid);$("cmp").setAttribute("aria-pressed",split);$("cmp").disabled=grid;for(const i of["line","t0","t1"])$(i).hidden=!split||grid;$("t1").textContent=cur?nice(cur):"With your settings";
+ for(const b of $("kind").querySelectorAll("button")){b.hidden=!paired();b.setAttribute("aria-pressed",!!b.dataset.old===old)}$("kind").querySelector("small").hidden=!paired();draw()}
+function button(n,on){const b=document.createElement("button");b.textContent=n?nice(n):"No LUT";b.title=n;b.setAttribute("aria-pressed",on);b.onclick=()=>{grid=false;send({lut:n});pick(n)};return b}
+async function refresh(){try{names=await(await fetch("/luts")).json()}catch{return}pick(cur)}
+
+// The setting is kept by the server: Hambe changes it too, so it is read again all the time.
+let hold=0,want={},timer=0;const put=()=>{for(const k in CTL){const i=$("c-"+k),v=S[k];i.value=v;const t=(v>0&&CTL[k][1]<0?"+":"")+v+CTL[k][4];i.nextElementSibling.textContent=t;i.setAttribute("aria-valuetext",t)}$("reset").disabled=Object.keys(CTL).every(k=>S[k]===zero(k))};
+function send(s){hold=Date.now()+900;Object.assign(want,s);if(!timer)timer=setTimeout(async()=>{const s=want;want={};timer=0;try{const r=await fetch("/look",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(s)});if(!r.ok)throw 0}catch{hold=0}},100)}
+async function follow(){try{const j=await(await fetch("/look")).json();if(Date.now()>hold&&!timer){let n=false;for(const k in CTL)if(S[k]!==j[k]){S[k]=j[k];n=true}if(n){put();draw()}if(j.lut!==cur){if(j.lut&&twin(j.lut))old=OLD.test(j.lut);pick(j.lut)}}}catch{}if(!document.hidden)followT=setTimeout(follow,500)}let followT=0;
+for(const k in CTL){const[n,a,b,s]=CTL[k],l=document.createElement("label"),i=Object.assign(document.createElement("input"),{type:"range",min:a,max:b,step:s,id:"c-"+k}),q=document.createElement("span");q.textContent=n;l.append(q,i,document.createElement("output"));$("ctl").append(l);i.oninput=()=>{S[k]=+i.value;put();draw();send({[k]:S[k]})};i.ondblclick=()=>{i.value=zero(k);i.oninput()}}
+$("reset").onclick=()=>{for(const k in CTL)S[k]=zero(k);put();draw();send({...S})};put();$("line").oninput=draw;$("cmp").onclick=()=>{split=!split;pick(cur)};$("all").onclick=()=>{grid=!grid;pick(cur)};
+$("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():$("view").requestFullscreen();
+for(const b of $("kind").querySelectorAll("button"))b.onclick=()=>{const w=nice(cur);old=!!b.dataset.old;localStorage.old=b.dataset.old;const n=cur&&list().find(n=>nice(n)===w)||"";if(n!==cur)send({lut:n});pick(n)};
+if(parent!==window)new ResizeObserver(()=>parent.postMessage({cameraHeight:Math.ceil(document.querySelector("main").getBoundingClientRect().height)},`http://${location.hostname}:8770`)).observe(document.querySelector("main"));
+// The new page sends slider moves here at once, so that the picture follows without waiting for the next look at the server.
+addEventListener("message",e=>{if(e.source!==parent||![`http://${location.hostname}:8770`].includes(e.origin)||!e.data)return;const d=e.data;if(d.clock){clock=d.clock;since=performance.now();if(Object.keys(d).length===1)return}if("split"in d)split=!!d.split;if("grid"in d)grid=!!d.grid;
+ if(d.look){hold=Date.now()+900;for(const k in CTL)if(typeof d.look[k]==="number")S[k]=d.look[k];put();if(typeof d.look.lut==="string"&&d.look.lut!==cur&&["",...names].includes(d.look.lut)){if(d.look.lut&&twin(d.look.lut))old=OLD.test(d.look.lut);cur=d.look.lut}}pick(cur)});
+const tellParent=()=>{if(parent!==window)parent.postMessage({camera:{trouble:trouble||(black?"black":""),pictures:rate,grid,split}},`http://${location.hostname}:8770`)};setInterval(tellParent,1000);
+if(gl){setup();TAKE?recorded():live();refresh().then(follow)}else{trouble="This browser cannot show the picture (WebGL 2 is off).";tell()}
+</script></body></html>

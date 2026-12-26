@@ -1,6 +1,6 @@
 """Remixes a finished take. The take itself is never changed. Run by the control page.
 
-remix.py prepare <take folder> <work folder>    rebuild voice, acoustic, Marshall and drums as separate tracks
+remix.py prepare <take folder> <work folder>    rebuild the voices, acoustic, Marshall and drums as separate tracks
 remix.py play <work folder> <seconds>           play them in the laptop headphones; settings.json is followed while playing
 remix.py save <work folder> <new take folder>   write the result as a new take
 remix.py measure <work folder> <json file>      how loud the instruments are against each other, for Hambe
@@ -19,12 +19,17 @@ import numpy as np
 import edit
 import guitar_mix
 import lift
+import mics
 import pw
 import spatial
+import tunes
+import video
 import vocal_chain
 from recorder import RATE, db, wav_header, write_wav
 
-PARTS = ("voice", "acoustic", "marshall", "drums")
+VOICES = {"voice": "vocal", "voice2": "vocal2"}           # part: name in the files of a take
+INSTRUMENTS = ("acoustic", "marshall", "drums")
+PARTS = (*VOICES, *INSTRUMENTS)
 BLOCK = 1024
 CHUNK = 10 * RATE
 CEILING = 10 ** (-1 / 20)
@@ -58,46 +63,57 @@ def track(work, part, x):
     np.asarray(x, "<f4").tofile(f"{work}/{part}.raw")
 
 
-def voice_now(take, work, frames, then):
-    """The voice as today's settings in config/vocal.json make it, with the reverb of the recording. False when nothing differs."""
+def voice_now(take, work, frames, part, c):
+    """A voice as today's settings (config/vocal.json, and the tuning this singer had) make it, with the reverb of the recording. False when nothing differs."""
+    then = vocal_chain.parameters(c, part)
+    chosen = c["mics"]["presets"][part]
+    if chosen and not tunes.read("voice", chosen):
+        return False                        # the tuning was deleted
     with open("/work/config/vocal.json") as f:
-        now = vocal_chain.parameters(json.load(f))
+        now = vocal_chain.parameters({**tunes.voice(json.load(f), c["mics"], part), "mics": c["mics"]}, part)
     chain = ("muse_vox_gate", "muse_vox_eq", "muse_vox_comp")
     if all(now[p] == then[p] for p in chain):
         return False
     made = []
     for name, parameters in (("then", then), ("now", now)):
-        source = f"{take}/dry_vocal.wav"
+        source = f"{take}/dry_{VOICES[part]}.wav"
         for i, plugin in enumerate(chain):
-            through(vocal_chain.PLUGINS, plugin, parameters, source, f"{work}/{name}{i}.wav")
-            source = f"{work}/{name}{i}.wav"
+            through(vocal_chain.PLUGINS, plugin, parameters, source, f"{work}/{part}_{name}{i}.wav")
+            source = f"{work}/{part}_{name}{i}.wav"
         made.append(read(source, 1, frames))
-    track(work, "voice_now", read(f"{take}/mix_vocal.wav", 2, frames) - made[0] + made[1])
+    track(work, part + "_now", read(f"{take}/mix_{VOICES[part]}.wav", 2, frames) - made[0] + made[1])
     return True
 
 
 def prepare(take, work):
     with open(f"{take}/settings_vocal.json") as f:
-        voice = vocal_chain.parameters(json.load(f))
+        sung = {**json.load(f), "mics": mics.read(f"{take}/settings_mics.json")}
+    sung = {p: sung for p in VOICES}
+    if os.path.exists(f"{take}/settings_vocal2.json"):
+        with open(f"{take}/settings_vocal2.json") as f:
+            sung["voice2"] = {**json.load(f), "mics": sung["voice"]["mics"]}
     with open(f"{take}/settings_guitar.json") as f:
         c = json.load(f)
     c.setdefault("drums", guitar_mix.NO_DRUMS)
     band = guitar_mix.parameters(c)
-    if any(c[p]["pan"] for p in PARTS[1:]):
+    if any(c[p]["pan"] for p in INSTRUMENTS):
         raise ValueError("panned instruments cannot be remixed yet")
     frames = (os.path.getsize(f"{take}/mix.wav") - 44) // 6
     here = lambda f: os.path.exists(f"{take}/{f}.wav")
-    dry = pw.read_wav(f"{take}/dry_vocal.wav", 1)[:frames, 0] if here("dry_vocal") else None
-    found = []
-    if here("mix_vocal"):
-        track(work, "voice", read(f"{take}/mix_vocal.wav", 2, frames))
-        found.append("voice")
-    newer = dry is not None and "voice" in found and voice_now(take, work, frames, voice)
-    key = None
-    if dry is not None and c["vocal_pocket"]["on"]:         # the guitars dip a little while the voice sings
-        through(vocal_chain.PLUGINS, "muse_vox_gate", voice, f"{take}/dry_vocal.wav", f"{work}/gate.wav")
-        through(vocal_chain.PLUGINS, "muse_vox_eq", voice, f"{work}/gate.wav", f"{work}/key.wav")
-        key = read(f"{work}/key.wav", 1, frames)
+    dries = {p: read(f"{take}/dry_{f}.wav", 1, frames)[:, 0] for p, f in VOICES.items() if here("dry_" + f)}
+    dry = sum(dries.values()) if dries else None            # both voices: a pause is where nobody sings
+    found, newer, key = [], False, None
+    for p, f in VOICES.items():
+        if here("mix_" + f):
+            track(work, p, read(f"{take}/mix_{f}.wav", 2, frames))
+            found.append(p)
+            newer = p in dries and voice_now(take, work, frames, p, sung[p]) or newer
+    if dries and c["vocal_pocket"]["on"]:                   # the guitars dip a little while a voice sings
+        for p in dries:
+            chain = vocal_chain.parameters(sung[p], p)
+            through(vocal_chain.PLUGINS, "muse_vox_gate", chain, f"{take}/dry_{VOICES[p]}.wav", f"{work}/gate.wav")
+            through(vocal_chain.PLUGINS, "muse_vox_eq", chain, f"{work}/gate.wav", f"{work}/key.wav")
+            key = (0 if key is None else key) + read(f"{work}/key.wav", 1, frames)
 
     def rebuild(part):
         channels = 1 if part == "marshall" else 2
@@ -112,10 +128,10 @@ def prepare(take, work):
             y = read(f"{work}/{part}_eq.wav", 2, frames)
         track(work, part, y)
 
-    dries = [p for p in PARTS[1:] if here("dry_" + p)]
+    played = [p for p in INSTRUMENTS if here("dry_" + p)]
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        list(pool.map(rebuild, dries))
-    found += dries
+        list(pool.map(rebuild, played))
+    found += played
     try:
         ride = lift.curve(lift.pauses(dry.astype("f8")), frames, 1.0) if dry is not None else None
     except ValueError:
@@ -125,7 +141,7 @@ def prepare(take, work):
     for f in os.listdir(work):
         if f.endswith(".wav"):
             os.remove(f"{work}/{f}")
-    original = {p: {"on": p == "voice" or bool(c[p]["on"]), "db": 0} for p in found}
+    original = {p: {"on": not sung[p]["mics"]["muted"][p] if p in VOICES else bool(c[p]["on"]), "db": 0} for p in found}
     info = {"frames": frames, "original": {**original, "lift": 0}, "can_lift": ride is not None, "can_3d": False, "can_voice_now": newer, "same": True}
     with open(f"{work}/info.json", "w") as f:
         json.dump(info, f)
@@ -159,7 +175,7 @@ class Mixer:
             self.info = json.load(f)
         self.frames = self.info["frames"]
         self.parts = {p: np.memmap(f"{work}/{p}.raw", "<f4", "r", shape=(self.frames, 2)) for p in PARTS if os.path.exists(f"{work}/{p}.raw")}
-        self.voice_now = np.memmap(f"{work}/voice_now.raw", "<f4", "r", shape=(self.frames, 2)) if self.info.get("can_voice_now") else None
+        self.now = {p: np.memmap(f"{work}/{p}_now.raw", "<f4", "r", shape=(self.frames, 2)) for p in VOICES if os.path.exists(f"{work}/{p}_now.raw")}
         self.ride = np.memmap(f"{work}/ride.raw", "<f4", "r") if self.info["can_lift"] else None
         self.space = spatial.Space(f"{work}/ears.npy") if self.info.get("can_3d") else None
 
@@ -176,8 +192,8 @@ class Mixer:
             shaped = tone and any(tone.values())
             reach = spatial.REACH * bool(placed) + TONE_REACH * bool(shaped)
             a, b = max(0, start - reach), min(self.frames, end + reach)
-            if p == "voice" and settings.get("voice_now") and self.voice_now is not None:
-                x = self.voice_now
+            if settings.get("voice_now") and p in self.now:
+                x = self.now[p]
             y = x[a:b] * 10 ** (s["db"] / 20)
             if self.ride is not None and up and p in ("acoustic", "marshall"):
                 y = y * 10 ** (up * self.ride[a:b, None] / 20)
@@ -214,7 +230,7 @@ def play(work, at):
     cut = settings(work).get("edit")                            # the page starts playing again when this changes
     line = edit.Timeline(m.frames, cut)
     pos = line.result(min(max(0, int(at * RATE)), m.frames))
-    p = subprocess.Popen(["pw-play", "--target", sink, "/dev/stdin"], stdin=subprocess.PIPE)
+    p = pw.play(sink)
     before, turn = None, 1.0
     try:
         p.stdin.write(wav_header(2, line.length - pos, 32))
@@ -251,8 +267,9 @@ def save(work, new):
         lines.append("mix.wav is 3D for headphones, mix_speakers.wav is plain stereo")
     if lower < 1:
         lines.append(f"turned down {-db(lower):.1f} dB to avoid clipping")
-    with open(f"{new}/timeline.json", "w") as f:       # for cutting a video the same way, see edit.py
-        json.dump({"source": s["source"], "source_started_unix": s.get("started"), "rate": RATE, "source_frames": m.frames, "frames": line.length, "keep": line.keep}, f, indent=2)
+    pictures = video.cut(os.path.join(os.path.dirname(new), s["source"]), new, line.keep)
+    with open(f"{new}/timeline.json", "w") as f:       # "keep": the parts of the take that remain, see edit.py
+        json.dump({**({"video": pictures} if pictures else {}), "source": s["source"], "source_started_unix": s.get("started"), "rate": RATE, "source_frames": m.frames, "frames": line.length, "keep": line.keep}, f, indent=2)
     with open(f"{new}/remix.json", "w") as f:
         json.dump({"source": s["source"], "settings": {k: v for k, v in s.items() if k in PARTS + ("lift", "space", "edit", "voice_now", "tone")}}, f, indent=2)
     with open(f"{new}/summary.txt", "w") as f:

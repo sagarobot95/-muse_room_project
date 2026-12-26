@@ -1,4 +1,4 @@
-"""Control page of the studio: http://127.0.0.1:8770. Also runs the takes. ./muse_room.sh record, play, guitar and drums use it too.
+"""Control pages of the studio: http://127.0.0.1:8770 (leads to /v2/, the files in ui_v2) and the legacy one at http://127.0.0.1:8770/legacy. Also runs the takes. ./muse_room.sh record, play, guitar and drums use it too.
 
 Only this laptop can reach it: Docker publishes the port on 127.0.0.1, and requests from other websites are refused.
 """
@@ -13,29 +13,44 @@ import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 import numpy as np
 
+import call
 import edit
+import light
+import look
+import mic_match
+import mics
 import pw
+import routes
 import spatial
+import tuning
+import video
 from recorder import RATE
 
-PARTS = ("voice", "acoustic", "marshall", "drums")          # as in remix.py
+PARTS = ("voice", "voice2", "acoustic", "marshall", "drums")          # as in remix.py
 VERSIONS = {"mix": "", "mix_speakers": "-speakers"}         # files of a take that can be shared, and the ending of their MP3
-FORMATS = {"mp3": "audio/mpeg", "wav": "audio/wav", "flac": "audio/flac", "m4a": "audio/mp4", "aiff": "audio/aiff"}
+FORMATS = {"mp3": "audio/mpeg", "wav": "audio/wav", "flac": "audio/flac", "m4a": "audio/mp4", "aiff": "audio/aiff", "mp4": "video/mp4", "mov": "video/quicktime"}
 TONE = {"low": 0, "mid": 0, "high": 0}                  # as in remix.py
+TEAM = {"sound": "Sound engineer", "light": "Lighting assistant", "video": "Videographer"}         # Hambe's experts, as in hambe.py
 LIFT = 5                        # dB the guitar rises while the voice is silent, chosen by the user; the start of every new remix
 
 PORT = 8770
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 TAKES = "/work/recordings"
 CONFIG = "/work/config/guitar.json"
-PAGE = "/work/scripts/ui.html"
-METERS = ["voice", "marshall", "acousticL", "acousticR", "drumsL", "drumsR", "vocalL", "vocalR", "bandL", "bandR"]
+PAGE = "/work/scripts/ui.html"       # the legacy page, served at /legacy: still the only one with trim, cuts and fades
+NEW_PAGE = "/work/ui_v2"             # served under /v2/
+KINDS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
+# The new page only talks to this server and to the camera view.
+POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:8771 http://localhost:8771; frame-src http://127.0.0.1:8771 http://localhost:8771; frame-ancestors 'none'"
+METERS = ["voice", "marshall", "acousticL", "acousticR", "drumsL", "drumsR", "vocalL", "vocalR", "bandL", "bandR", "dji1", "dji2", "vocal2L", "vocal2R"]
 
 
-meters = takes = chat = None           # set at the start
+meters = takes = chat = lamp = None    # set at the start
+back = {}                               # the background lights, {name: light.Group}
 
 
 class Refused(Exception):
@@ -45,12 +60,13 @@ class Refused(Exception):
 class Chat:
     """The conversation with Hambe. hambe.py, in its own container, collects the messages here and answers through this same page.
 
-    Hambe can change the open remix, which can be undone. Changes to the live sound are only proposed: they need a click on the page.
+    Hambe can change the open remix, the lights and the look of the picture, which can be undone. Changes to the live sound are only proposed: they need a click on the page.
     """
 
     def __init__(self):
         self.new, self.messages, self.count = threading.Condition(), [], 0
         self.waiting, self.taken, self.seen, self.model = [], 0, 0, "starting"
+        self.busy, self.verdicts = "", []          # verdicts: what the user did with an answer, for the journal
 
     def add(self, who, text, **more):
         self.count += 1
@@ -67,8 +83,8 @@ class Chat:
 
     def state(self):
         with self.new:
-            hide = lambda m: {k: v for k, v in m.items() if k not in ("before", "live", "work")}
-            return {"status": self.status(), "messages": [hide(m) for m in self.messages]}
+            hide = lambda m: {k: v for k, v in m.items() if k not in ("before", "live", "work", "light", "look", "background")}
+            return {"status": self.status(), "busy": self.busy if self.status() == "thinking" else "", "messages": [hide(m) for m in self.messages]}
 
     def ask(self, text):
         text = text.strip()[:1000]
@@ -91,20 +107,47 @@ class Chat:
                 if self.waiting and not takes.running():
                     self.waiting.clear()
                     self.taken = time.monotonic()
-                    return {"messages": [{k: m.get(k) for k in ("id", "who", "text", "did")} for m in self.messages[-16:]]}
+                    return {"messages": [{k: m.get(k) for k in ("id", "who", "text", "did", "by")} for m in self.messages[-16:]], "verdicts": self.judged()}
             self.seen = time.monotonic()
-        return {"messages": []}
+            return {"messages": [], "verdicts": self.judged()}
+
+    def judged(self):
+        out, self.verdicts = self.verdicts, []
+        return out
 
     def say(self, body):
         """Hambe's answer. What changed is worked out here from the settings, not taken from what the model says."""
-        before, live, did = body.get("before"), body.get("live"), []
+        before, live, did, was = body.get("before"), body.get("live"), [], body.get("light")
         r = takes.remix
         if before and r and r["settings"] and body.get("work") == r["work"]:
             did = differences(before, r["settings"])
+        else:
+            before = None
+        if was and lamp.state():
+            lit = light.differences(was, lamp.state())
+            did, was = did + lit, was if lit else None
+        dim = {}
+        for name, old in (body.get("background") or {}).items():
+            if name in back:
+                lit = back[name].differences(old)
+                did += lit
+                dim.update({name: old} if lit else {})
+        seen, now = body.get("look"), look.read()
+        if seen:
+            seen = {**now, **{k: v for k, v in seen.items() if k in now}}
+            new = look.differences(seen, now)
+            did, seen = did + new, seen if new else None
+        parts = [{"by": TEAM[p[0]] + (f" · {p[2][:20]}" if p[2:] and p[2] else ""), "text": str(p[1])[:3000]} for p in body.get("parts") or [] if p[0] in TEAM]
         with self.new:
-            self.add("hambe", str(body.get("text", ""))[:3000], did=did + [str(x)[:200] for x in body.get("notes", [])][:10], undo=bool(did), before=before, work=body.get("work"),
+            self.add("hambe", str(body.get("text", ""))[:3000], did=did + [str(x)[:200] for x in body.get("notes", [])][:10], undo=bool(did), before=before, work=body.get("work"), light=was, look=seen, background=dim, turn=str(body.get("turn", ""))[:40], by=[a for a in body.get("by") or [] if a in TEAM], parts=parts,
                      live=clean_live(live) if live else None, proposal=describe_live(clean_live(live)) if live else None)
-            self.taken, self.seen = 0, time.monotonic()
+            self.taken, self.seen, self.busy = 0, time.monotonic(), ""
+
+    def working(self, who):
+        """Another expert took over: shown on the page, and the answer may take longer."""
+        with self.new:
+            if self.taken:
+                self.busy, self.taken = who if who in TEAM.values() else "", time.monotonic()
 
     def find(self, number):
         for m in self.messages:
@@ -114,11 +157,21 @@ class Chat:
 
     def undo(self, number):
         m = self.find(number)
-        if not m.get("undo") or not takes.remix or takes.remix["work"] != m["work"]:
+        if not m.get("undo"):
+            raise Refused("There is nothing to undo.")
+        if m["before"] and (not takes.remix or takes.remix["work"] != m["work"]):
             raise Refused("That remix is no longer open.")
-        takes.set_remix({"settings": m["before"]})
+        if m["light"]:
+            set_light(m["light"], True)
+        for name, old in (m["background"] or {}).items():
+            set_back({"id": name, "restore": old})
+        if m["look"]:
+            set_look(m["look"])
+        if m["before"]:
+            takes.set_remix({"settings": m["before"]})
         m["undo"] = False
-        self.add("you", "(I pressed Undo: the mix is back to how it was before your change.)")
+        self.verdicts.append({"turn": m.get("turn"), "verdict": "undone"})
+        self.add("you", f"(I pressed Undo: the {' and the '.join(['mix'] * bool(m['before']) + ['light'] * bool(m['light'] or m['background']) + ['picture'] * bool(m['look']))} went back to how it was before your change.)")
 
     def apply(self, number):
         m = self.find(number)
@@ -130,6 +183,7 @@ class Chat:
             for key, value in v.items():
                 change(part, key, value)
         m["live"] = None
+        self.verdicts.append({"turn": m.get("turn"), "verdict": "applied"})
         m["proposal"] = m["proposal"] + " (done)"
 
 
@@ -189,7 +243,8 @@ class Meters:
     """Peak level of every source, about ten times a second, and what is connected."""
 
     def __init__(self):
-        self.levels, self.seen, self.info = {}, 0, {}
+        self.levels, self.seen, self.info, self.mono = {}, 0, {}, False
+        self.reader, self.block = None, None
         threading.Thread(target=self.listen, daemon=True).start()
         threading.Thread(target=self.connect, daemon=True).start()
 
@@ -199,33 +254,48 @@ class Meters:
         while True:
             p = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "quiet", "-f", "jack", "-channels", str(n), "-i",
                                   "muse_meter", "-f", "f32le", "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+            self.reader = p
             while True:
                 raw = p.stdout.read(size)
                 if len(raw) < size:
                     break
                 a = np.frombuffer(raw, "<f4").reshape(-1, n)
                 peak = np.abs(a).max(0)
-                mix = np.abs(a[:, 6:8] + a[:, 8:10]).max()
+                mix = np.abs(a[:, 6:8] + a[:, 8:10] + a[:, 12:14]).max()
+                if min(peak[10], peak[11]) > 0.003:
+                    self.mono = mic_match.same(a[:, 10], a[:, 11])      # both transmitters on both channels
                 self.levels = {**{m: float(v) for m, v in zip(METERS, peak)}, "mix": float(mix)}
                 self.seen = time.monotonic()
             p.kill()
             p.wait()
-            time.sleep(2)
+            time.sleep(.5)
 
     def connect(self):
+        looked = 0
         while True:
             try:
+                if self.seen and time.monotonic() - max(self.seen, looked) > 6:         # no sound has moved for 6 seconds
+                    looked = time.monotonic()
+                    if pw.wake():
+                        print("the sound of the laptop stood still and was started again", flush=True)
                 o = pw.dump()
                 have = pw.links(o)
+                # ffmpeg hears only silence once the block size changes, which happens when the studio starts or stops. So it starts again.
+                size, before = pw.block_size(o), self.block
+                self.block = size
+                if before not in (None, size) and self.reader:
+                    self.reader.kill()
                 x8, ep = pw.ports(o, pw.x8_node(o), "out"), pw.ports(o, pw.ep133_node(o), "out")
                 voc, band = pw.ports(o, "muse_vocal_bus", "out"), pw.ports(o, "muse_guitar_bus", "out")
+                dji, voc2 = pw.ports(o, pw.dji_node(o), "out"), pw.ports(o, "muse_vocal2_bus", "out")
                 src = (x8[4:8] if len(x8) == 8 else [None] * 4) + (ep if len(ep) == 2 else [None] * 2)
                 src += (voc if len(voc) == 2 else [None] * 2) + (band if len(band) == 2 else [None] * 2)
+                src += (dji + [None] * 2)[:2] + (voc2 if len(voc2) == 2 else [None] * 2)
                 for a, b in zip(src, pw.ports(o, "muse_meter", "in")):
                     if a is not None and (a, b) not in have:
                         subprocess.run(["pw-link", str(a), str(b)], check=False, timeout=5, stderr=subprocess.DEVNULL)
                 self.info = {"x8": len(x8) == 8, "ep133": len(ep) == 2, "vocal_chain": len(voc) == 2,
-                             "band_chain": len(band) == 2, "headphones": bool(pw.laptop_headphones(o)), "testing": pw.testing(o)}
+                             "band_chain": len(band) == 2, "vocal2_chain": len(voc2) == 2, "dji": len(dji), "headphones": bool(pw.laptop_headphones(o)), "testing": pw.testing(o), "call_mic": pw.node_id(o, "muse_call") is not None}
                 if takes and takes.playing() and not self.info["headphones"]:
                     takes.pause()           # pulled out: the laptop would switch to its speakers
             except Exception as e:
@@ -234,15 +304,19 @@ class Meters:
 
     def state(self):
         fresh = time.monotonic() - self.seen < 2
-        return {k: round(20 * float(np.log10(max(v, 1e-9))), 1) for k, v in self.levels.items()} if fresh else {}
+        out = {k: round(20 * float(np.log10(max(v, 1e-9))), 1) for k, v in self.levels.items()} if fresh else {}
+        if out:                     # voice and voice2: the microphones they are sung into, whichever those are
+            m, out["sm7db"] = mics.read(), out["voice"]
+            out.update({v: out.get(m[v], -200) for v in mics.VOICES})
+        return out
 
 
 class Takes:
     def __init__(self):
         self.lock, self.process, self.folder, self.begun = threading.Lock(), None, None, None
         self.play_lock, self.player, self.waves = threading.RLock(), None, {}
-        self.remix = None
-        self.share_lock = threading.Lock()
+        self.remix, self.marks = None, 0
+        self.share_lock, self.maker, self.made = threading.Lock(), None, None          # made: how far the video is that is being made, 0 to 1
 
     def status(self, folder):
         try:
@@ -261,17 +335,29 @@ class Takes:
             i = meters.info
             if i.get("testing"):
                 raise Refused("A test is running. Try again in half a minute.")
-            for key, text in (("x8", "The X8 is not connected."), ("vocal_chain", "The vocal chain is not ready."), ("band_chain", "The guitar mix is not ready.")):
+            m = mics.read()
+            used = (m["voice"], m["voice2"])
+            if mics.mixed(m) and i.get("dji") and meters.mono:
+                raise Refused("The DJI receiver mixes both microphones into one track. For a separate track for each singer, set the receiver to S.")
+            for mic in used:
+                if mics.wireless(mic) and (i.get("dji") or 0) < int(mic[-1]):
+                    raise Refused(f"{mics.NAMES[mic]} is not connected. Connect the DJI receiver, or choose another microphone.")
+            if m["voice2"] != "off" and not i.get("vocal2_chain"):
+                raise Refused("The chain of the second voice is not ready.")
+            for key, text in (*([("x8", "The X8 is not connected.")] if "sm7db" in used else []), ("vocal_chain", "The vocal chain is not ready."), ("band_chain", "The guitar mix is not ready.")):
                 if not i.get(key):
                     raise Refused(text)
+            if self.maker:
+                self.maker.terminate()          # a recording is worth more than a file that can be made again
             self.stop_playing()
             name = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-")[:40] or "take"
+            self.marks = 0
             self.folder, self.begun = f"{TAKES}/{time.strftime('%Y-%m-%d_%H%M%S')}_{name}", None
             self.process = subprocess.Popen([sys.executable, "/work/scripts/recorder.py", self.folder], start_new_session=True)
             for _ in range(100):
                 s = self.status(self.folder)
                 if s.startswith("recording"):
-                    self.begun = time.monotonic() - 1.5         # it checks the inputs for 1.5 s before it says so
+                    self.begun = time.monotonic() - float((s.split("\n")[0].split() + [1.5])[1])         # it checks the inputs before it says so
                     return
                 if s.startswith("failed") or not self.running():
                     break
@@ -291,7 +377,7 @@ class Takes:
         s = self.status(self.folder)
         if s.startswith("recording"):
             return {"state": "recording", "seconds": int(time.monotonic() - (self.begun or time.monotonic())),
-                    "notes": s.split("\n")[1:], "take": os.path.basename(self.folder)}
+                    "notes": s.split("\n")[1:], "picture": "\nno picture" not in s, "take": os.path.basename(self.folder), "marks": self.marks}
         return {"state": "saving" if s == "saving" else "starting", "take": os.path.basename(self.folder)}
 
     def list(self):
@@ -310,8 +396,66 @@ class Takes:
                 problems.append(s if s.startswith("failed") else "interrupted before it was saved")
             out.append({"name": d, "length": lines[0][7:] if lines else "", "problems": problems,
                         "playable": os.path.exists(f"{TAKES}/{d}/mix.wav") and s == "saved", "remixable": bool(s == "saved" and self.source(d)),
-                        "in_3d": os.path.exists(f"{TAKES}/{d}/mix_speakers.wav")})
+                        "in_3d": os.path.exists(f"{TAKES}/{d}/mix_speakers.wav"), "markers": self.markers(d), "framing": self.read_json(d, "framing.json"),
+                        "bytes": sum(f.stat().st_size for f in os.scandir(f"{TAKES}/{d}") if f.is_file()),
+                        "video": s == "saved" and video.has(f"{TAKES}/{d}"), "delay": round(((self.read_json(d, "timeline.json") or {}).get("video") or {}).get("delay", 0) * 1000)})
         return out
+
+    def read_json(self, name, file):
+        try:
+            with open(f"{TAKES}/{name}/{file}") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    def mark(self):
+        """Remember this moment of the running take. In a file of its own: the recorder writes timeline.json when the take ends."""
+        with self.lock:
+            if self.current()["state"] != "recording":
+                raise Refused("Marks can be set while a take is recorded.")
+            marks = self.read_json(os.path.basename(self.folder), "markers.json") or []
+            marks.append({"unix": round(time.time(), 3), "seconds": round(time.monotonic() - self.begun, 2)})
+            self.write_json(os.path.basename(self.folder), "markers.json", marks)
+            self.marks = len(marks)
+
+    def write_json(self, name, file, what):
+        path = f"{TAKES}/{name}/{file}"
+        with open(path + ".tmp", "w") as f:
+            json.dump(what, f)
+        os.replace(path + ".tmp", path)
+
+    def markers(self, name):
+        """The marks of a take in seconds, counted from its first sample when the recorder noted that."""
+        marks = self.read_json(name, "markers.json")
+        if not marks:
+            return []
+        zero = (self.read_json(name, "timeline.json") or {}).get("started_unix")
+        return [round(max(0, m["unix"] - zero if zero else m["seconds"]), 2) for m in marks]
+
+    def frame(self, name, aspect, x):
+        """How the picture of a take will be cut for a video: wide, or upright with its middle at x percent."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", name) or not os.path.isdir(f"{TAKES}/{name}"):
+            raise Refused("There is no take with that name.")
+        x = float(x)
+        if aspect not in ("16:9", "9:16") or x != x:
+            raise Refused("Choose 16:9 or 9:16.")
+        w, h, cut = 1920, 1080, 608
+        left = max(0, min(w - cut, round(max(0, min(100, x)) / 100 * w - cut / 2)))
+        self.write_json(name, "framing.json", {"aspect": aspect, "cropX": round(max(0, min(100, x)), 1), "crop": {"x": left, "y": 0, "w": cut, "h": h} if aspect == "9:16" else None})
+
+    def delay(self, name, ms):
+        """How much later the picture arrives than the sound. Set by eye on one take, and used for every new one: it belongs to the camera, not to the song.
+        With the camera's own sound in the take, this also teaches the studio to find the delay of later takes by itself, see video.settled."""
+        ms = max(-300, min(600, round(float(ms))))
+        folder = f"{TAKES}/{name}"
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", name) or self.status(folder) != "saved" or not video.has(folder):
+            raise Refused("This take has no picture.")
+        timeline = self.read_json(name, "timeline.json")
+        timeline["video"]["delay"] = ms / 1000
+        self.write_json(name, "timeline.json", timeline)
+        if "source" not in timeline:            # a trimmed mix already has the delay of its take in it
+            heard = timeline["video"].get("heard")
+            video.save(video.DELAY, {**video.load(video.DELAY, {}), "seconds": ms / 1000, **({} if heard is None else {"camera": round(ms / 1000 - heard, 4)})})
 
     # The player: self.player is None or {name, length, at, process, since}. "at" is the position where playing started or paused.
     def play(self, name=None, at=None):
@@ -340,8 +484,17 @@ class Takes:
                     raise Refused("The remix is still being prepared.")
                 command = ["remix.py", "play", self.remix["work"]]
             self.player["process"] = subprocess.Popen([sys.executable, "/work/scripts/" + command[0], *command[1:], str(self.player["at"])],
-                                                      start_new_session=True)
-            self.player["since"] = time.monotonic()
+                                                      start_new_session=True, stdout=subprocess.PIPE, text=True)
+            self.player["since"] = None
+            threading.Thread(target=self.listen, args=(self.player["process"],), daemon=True).start()
+
+    def listen(self, process):
+        """The player tells when its sound really began."""
+        for line in process.stdout:
+            p = self.player
+            if line.startswith("sound began ") and p and p["process"] is process:
+                p["since"] = float(line.split()[2])
+        process.stdout.close()
 
     def clamp(self, at):
         at = float(at)
@@ -351,10 +504,9 @@ class Takes:
 
     def position(self):
         p = self.player
-        # Starting the sound takes about 0.4 s.
-        if not p["process"]:
+        if not p["process"] or p["since"] is None:         # nothing is heard yet
             return p["at"]
-        gone = max(0, time.monotonic() - p["since"] - 0.4)
+        gone = max(0, time.monotonic() - p["since"])
         t = self.timeline()
         return self.clamp(t.source(t.result(p["at"] * RATE) + gone * RATE) / RATE if t else p["at"] + gone)
 
@@ -421,7 +573,7 @@ class Takes:
             pass
         ok = re.fullmatch(r"[A-Za-z0-9_-]+", name) and all(os.path.exists(f"{TAKES}/{name}/{f}") for f in
                                                           ("mix.wav", "settings_vocal.json", "settings_guitar.json"))
-        return (name, saved) if ok and any(os.path.exists(f"{TAKES}/{name}/dry_{d}.wav") for d in ("vocal", *PARTS[1:])) else None
+        return (name, saved) if ok and any(os.path.exists(f"{TAKES}/{name}/dry_{d}.wav") for d in ("vocal", "vocal2", *PARTS[2:])) else None
 
     def open_remix(self, name):
         with self.play_lock:
@@ -571,7 +723,7 @@ class Takes:
                 return None
             if not self.playing():
                 self.halt()
-            return {"name": self.player["name"], "length": round(self.player["length"], 1), "position": round(self.position(), 1), "playing": self.playing(),
+            return {"name": self.player["name"], "length": round(self.player["length"], 1), "position": round(self.position(), 3), "playing": self.playing(),
                     "remix": self.remix_state()}
 
     def delete(self, name):
@@ -596,15 +748,51 @@ class Takes:
         song = re.sub(r"^\d{4}-\d\d-\d\d_\d{6}_", "", name)
         title = f"{song}{VERSIONS[version]}.{kind}"
         path = f"{folder}/{title}" if kind != "wav" else f"{folder}/{version}.wav"          # the mix itself is a 24-bit WAV
+        film = kind in ("mp4", "mov")
+        if film and not video.has(folder):
+            raise Refused("This take has no picture.")
         with self.share_lock:
             if self.running():
                 raise Refused("Stop the recording first.")
+            if film:
+                return self.film(folder, version, path, title)
             if not os.path.exists(path):
                 r = subprocess.run(["nice", "-n", "10", sys.executable, "/work/scripts/share.py", f"{folder}/{version}.wav", path],
                                    capture_output=True, text=True)
                 if r.returncode:
                     print("share:", r.stderr[-1500:])
                     raise Refused("The file could not be made.")
+        return path, title
+
+    def film(self, folder, version, path, title):
+        """A video, with the look and the framing as they are now. Made again when one of them has changed."""
+        now = {"look": look.read(), "framing": video.load(f"{folder}/framing.json"), "video": video.load(f"{folder}/timeline.json", {}).get("video")}
+        made = video.load(f"{folder}/films.json", {})
+        if os.path.exists(path) and (title.endswith(".mov") and made.get(title, {}).get("video") == now["video"] or made.get(title) == now):
+            return path, title
+        if shutil.disk_usage(TAKES).free < 5e9:
+            raise Refused("The disk is nearly full.")
+        self.made = 0.0
+        self.maker = p = subprocess.Popen(["nice", "-n", "15", sys.executable, "/work/scripts/video.py", folder, version, path, json.dumps(now["look"])], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                          text=True, start_new_session=True)
+        try:
+            trouble = []
+            reader = threading.Thread(target=lambda: trouble.extend(p.stderr), daemon=True)
+            reader.start()
+            for line in p.stdout:
+                self.made = float(line)
+            code = p.wait()
+            reader.join(2)
+        finally:
+            self.maker = self.made = None
+        if code:
+            if os.path.exists(path + ".part"):
+                os.remove(path + ".part")
+            if self.running():
+                raise Refused("Stopped, because a recording began. Export it again afterwards.")
+            print("film:", "".join(trouble)[-1500:])
+            raise Refused("The video could not be made.")
+        video.save(f"{folder}/films.json", {**made, title: now})
         return path, title
 
     def wave(self, name):
@@ -617,6 +805,22 @@ class Takes:
             edges = np.linspace(0, len(top), 601).astype(int)
             self.waves[name] = [round(float(np.abs(top[a:b].astype("i2")).max()) / 128, 3) if b > a else 0 for a, b in zip(edges, edges[1:])]
         return self.waves[name]
+
+    def stem(self, part):
+        """The same for one instrument of the open remix, as it was recorded."""
+        with self.play_lock:
+            if part not in PARTS or not self.remix or not self.remix_ready():
+                raise Refused("The remix is not ready yet.")
+            path = f"{self.remix['work']}/{part}.raw"
+            if not os.path.exists(path):
+                raise Refused("This take has no such instrument.")
+            x = np.memmap(path, "<f4", "r").reshape(-1, 2)
+        if (path, "stem") not in self.waves:
+            for old in [k for k in self.waves if isinstance(k, tuple) and os.path.dirname(k[0]) != os.path.dirname(path)]:
+                del self.waves[old]                 # of a remix that was closed
+            edges = np.linspace(0, len(x), 601).astype(int)
+            self.waves[path, "stem"] = [round(min(1, float(np.abs(x[a:b]).max())), 3) if b > a else 0 for a, b in zip(edges, edges[1:])]
+        return self.waves[path, "stem"]
 
 
 # ---- mix settings: changed in place, so the layout of the file stays as it is
@@ -643,12 +847,130 @@ def change(section, key, value):
         os.replace(CONFIG + ".tmp", CONFIG)
 
 
+class Matching:
+    """Runs mic_match.py while the user sings, and keeps what it found."""
+
+    def __init__(self):
+        self.lock, self.process, self.since, self.error = threading.Lock(), None, 0, ""
+
+    def start(self):
+        with self.lock:
+            mic = next((m for m in (mics.read()["voice"], mics.read()["voice2"]) if mics.wireless(m)), "dji1")
+            if self.process:
+                raise Refused("It is listening already.")
+            if takes.running() or takes.playing():
+                raise Refused("Stop the recording or the player first.")
+            if meters.info.get("testing") or not meters.info.get("dji"):
+                raise Refused("The DJI receiver is not connected.")
+            self.error, self.since, out = "", time.monotonic(), tempfile.mktemp(prefix="match_")
+            self.process = subprocess.Popen([sys.executable, "/work/scripts/mic_match.py", mic, out])
+            threading.Thread(target=self.finish, args=(self.process, out), daemon=True).start()
+
+    def finish(self, process, out):
+        process.wait()
+        try:
+            with open(out) as f:
+                found = json.load(f)
+            os.remove(out)
+        except (OSError, ValueError):
+            found = {"error": "The microphone could not be matched."}
+        with self.lock:
+            self.process, self.error = None, found.get("error", "")
+            if not self.error:
+                with config_lock:
+                    mics.write({**mics.read(), "dji": found})
+
+    def state(self):
+        return {"left": max(0, round(mic_match.SECONDS + 1.5 - (time.monotonic() - self.since)))} if self.process else None
+
+
+matching = Matching()
+tuner = tuning.Tuner(sys.modules[__name__])
+
+
+def mic_state():
+    m = mics.read()
+    return {**{k: m[k] for k in ("voice", "voice2", "voice2_level", "muted", "talk")}, "dji": meters.info.get("dji") or 0, "mono": bool(meters.info.get("dji")) and meters.mono,
+            "matched": m["dji"]["matched"], "note": m["dji"]["note"], "matching": matching.state(), "error": matching.error}
+
+
+def set_mics(new):
+    if takes.running():
+        raise Refused("Stop the recording first.")
+    if matching.process:
+        raise Refused("Wait until the microphone is matched.")
+    if tuner.job and tuner.job["stage"] == "listening":
+        raise Refused("Wait until the tuning has listened, or stop it.")
+    try:
+        with config_lock:
+            mics.write(mics.choose(mics.read(), new))
+    except mics.MicError as e:
+        raise Refused(str(e))
+
+
+def mute_voice(voice, muted):
+    """Takes a voice out of the headphones and the live mix, or brings it back. Also during a take, like the instruments: its own track goes on."""
+    with config_lock:
+        m = mics.read()
+        if m[voice] == "off":
+            raise Refused("There is no second voice.")
+        if m["muted"][voice] != bool(muted):
+            m["muted"][voice] = bool(muted)
+            mics.write(m)
+
+
+def set_talk(on):
+    """Talk mode: both voices without reverb. Also during a take, for the words between two songs."""
+    if not isinstance(on, bool):
+        raise Refused("Talk mode is on or off.")
+    with config_lock:
+        m = mics.read()
+        if m["talk"] != on:
+            m["talk"] = on
+            mics.write(m)
+
+
+def set_light(new, wait=False):
+    try:
+        lamp.set(new, wait)
+    except light.LightError as e:
+        raise Refused(str(e))
+
+
+def set_back(body, wait=False):
+    """One group of background lights, or all of them. restore: an earlier state, for undo."""
+    if not back:
+        raise Refused("No background lights are set up. Name them in MUSE_BG_LIGHTS in the file .env.")
+    chosen = list(back) if body.get("id") == "all" else [body.get("id")]
+    try:
+        for name in chosen:
+            if name not in back:
+                raise Refused("There is no background light with that name.")
+            if body.get("restore"):
+                back[name].restore(body["restore"])
+            else:
+                back[name].set(body, wait)
+    except light.LightError as e:
+        raise Refused(str(e))
+
+
+def set_look(new):
+    try:
+        look.change(new)
+    except look.LookError as e:
+        raise Refused(str(e))
+
+
 def act(what, body):
     if what == "record":
+        if tuner.job and tuner.job["stage"] == "listening":
+            raise Refused("Wait until the tuning has listened, or stop it.")
+        tuner.halt()
         takes.start(str(body.get("name", "")))
     elif what == "stop":
         takes.stop()
     elif what == "play":
+        tuner.halt()
         takes.play(str(body.get("name") or ""), body.get("at"))
     elif what == "delete":
         takes.delete(str(body.get("name") or ""))
@@ -666,12 +988,30 @@ def act(what, body):
         chat.ask(str(body.get("text") or ""))
     elif what == "chat_say":
         chat.say(body)
+    elif what == "chat_busy":
+        chat.working(body.get("who"))
     elif what == "chat_undo":
         chat.undo(body.get("id"))
     elif what == "chat_apply":
         chat.apply(body.get("id"))
     elif what == "stop_play":
         takes.stop_playing()
+    elif what == "mics":
+        set_mics(body)
+    elif what == "talk":
+        set_talk(body.get("on"))
+    elif what == "mics_match":
+        if tuner.job and tuner.job["stage"] in ("listening", "working"):
+            raise Refused("A tuning is running.")
+        matching.start()
+    elif what.startswith("tune_"):
+        tuner.act(what[5:], body)
+    elif what == "light":
+        set_light(body, body.get("wait") is True)
+    elif what == "light_bg":
+        set_back(body, body.get("wait") is True)
+    elif what == "look":
+        set_look(body)
     elif what == "guitar":
         on = {"acoustic": (False, True), "marshall": (True, False), "both": (True, True)}.get(body.get("value"))
         if not on:
@@ -691,7 +1031,18 @@ def act(what, body):
 
 
 def state():
-    return {"take": takes.current(), "takes": takes.list(), "player": takes.player_state(), "levels": meters.state(), "mix": mix(), "chat": chat.state(), **meters.info}
+    return {"take": takes.current(), "takes": takes.list(), "player": takes.player_state(), "levels": meters.state(), "mix": mix(), "mics": mic_state(), "tune": tuner.state(), "light": lamp.state(), "background": [g.state() for g in back.values()] if lamp.hub else [], "look": look.read(), "chat": chat.state(), **meters.info}
+
+
+def page_file(name):
+    """(path, kind) of a file of the new page. The name is looked up in the list of files, so that nothing else can be reached."""
+    for folder, _, files in os.walk(NEW_PAGE):
+        for f in files:
+            path = os.path.join(folder, f)
+            kind = KINDS.get(os.path.splitext(f)[1])
+            if kind and not os.path.islink(path) and os.path.relpath(path, NEW_PAGE) == (name or "index.html"):
+                return path, kind
+    return None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -715,13 +1066,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.trusted():
             return self.reply(403, {"error": "refused"})
+        path = urlsplit(self.path).path
         try:
-            if self.path == "/":
+            if path in ("/legacy", "/legacy/"):
                 with open(PAGE, "rb") as f:
                     self.reply(200, f.read(), "text/html; charset=utf-8")
+            elif path in ("/", "/v2"):
+                query = urlsplit(self.path).query
+                self.reply(302, b"", "text/plain", {"Location": "/v2/" + ("?" + query if query else "")})
+            elif path.startswith("/v2/"):
+                found = page_file(path.removeprefix("/v2/"))
+                if not found:
+                    return self.reply(404, {"error": "not found", "code": "not_found"})
+                with open(found[0], "rb") as f:
+                    self.reply(200, f.read(), found[1], {"Content-Security-Policy": POLICY})
             elif self.path.startswith("/api/wave/"):
                 self.reply(200, takes.wave(self.path.removeprefix("/api/wave/")))
-            elif m := re.fullmatch(r"/api/(prepare|file)/([A-Za-z0-9_-]+)/([a-z_]+)/([a-z0-9]+)", self.path):
+            elif m := re.fullmatch(r"/api/(?:sound/)?(prepare|file)/([A-Za-z0-9_-]+)/([a-z_]+)/([a-z0-9]+)", self.path):
                 path, title = takes.share(*m.groups()[1:])
                 size = os.path.getsize(path)
                 if m[1] == "prepare":
@@ -729,6 +1090,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, size, FORMATS[m[4]], {"Content-Disposition": f'attachment; filename="{title}"'})
                 with open(path, "rb") as f:         # in pieces: a long WAV is hundreds of MB
                     shutil.copyfileobj(f, self.wfile, 1 << 20)
+                if m[4] == "mov":                   # as big as the take itself, and quickly made again
+                    os.remove(path)
             elif self.path in ("/api/chat/ready", "/api/chat/starting", "/api/chat/off"):
                 self.reply(200, chat.collect(self.path.rsplit("/", 1)[1]))
             elif self.path == "/api/measure":
@@ -736,9 +1099,11 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/state":
                 self.reply(200, state())
             else:
-                self.reply(404, {"error": "not found"})
+                found = routes.find(path)
+                answer = found and found[0].get(sys.modules[__name__], found[1])
+                self.reply(404 if answer is None else 200, {"error": "not found", "code": "not_found"} if answer is None else answer)
         except Refused as e:
-            self.reply(404, {"error": str(e)})
+            self.reply(404, {"error": str(e), "code": "refused"})
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -747,16 +1112,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "refused"})
         try:
             body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 100000)) or b"{}")
+            found = routes.find(self.path)
+            if found:
+                answer = found[0].post(sys.modules[__name__], found[1], body)
+                return self.reply(404 if answer is None else 200, {"error": "Unknown request.", "code": "not_found"} if answer is None else answer)
             act(self.path.removeprefix("/api/"), body)
             self.reply(200, state())
         except Refused as e:
-            self.reply(409, {"error": str(e)})
+            self.reply(409, {"error": str(e), "code": "refused"})
         except (ValueError, TypeError, AttributeError) as e:
-            self.reply(400, {"error": f"bad request: {e}"})
+            self.reply(400, {"error": f"bad request: {e}", "code": "bad_request"})
 
 
 if __name__ == "__main__":
-    takes, chat, done = Takes(), Chat(), threading.Event()
+    takes, chat, lamp, back, done = Takes(), Chat(), light.Light(), light.background(), threading.Event()
+    for z in (lamp, *back.values()):
+        threading.Thread(target=z.watch, daemon=True).start()
     meters = Meters()
     signal.signal(signal.SIGTERM, lambda *_: done.set())
     signal.signal(signal.SIGINT, lambda *_: done.set())

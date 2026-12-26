@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# muse_room control: start | stop | quit | hambe | status | logs | ui | levels | guitar | drums | record | play | test | carla | build
+# muse_room control: start | stop | quit | hambe | experts | status | logs | ui | levels | guitar | drums | record | play | test | carla | build
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 export MUSE_UID=$(id -u) MUSE_GID=$(id -g) MUSE_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+export MUSE_VIDEO_GID=$(getent group video | cut -d: -f3)
 
 # Hambe's language model (colibri) is installed on the laptop itself. Start it unless it already runs. It gets a unit of its own, so it is
 # not stopped together with the studio: other Hambe sessions may be using it. Without colibri the studio works, only the chat stays off.
@@ -13,6 +14,15 @@ hambe_model() {
   systemctl --user is-active -q muse-hambe-model && return 0          # still loading
   systemd-run --user --quiet --collect --unit=muse-hambe-model --working-directory="$HOME" python3 "$coli" start --no-browser \
     && echo "starting Hambe's model" || echo "Hambe's model could not be started: the chat stays off"
+}
+
+# The experts behind Hambe run on Claude and agy, whose logins are on the laptop itself. Without Hambe's folder they use the local model.
+experts() {
+  mkdir -p -m 700 "$MUSE_RUNTIME_DIR/muse-experts"
+  [ -f "${HAMBE_DIR:-$HOME/hambe}/delegate/runners.py" ] || { echo "Hambe is not installed: the experts use the local model"; return 0; }
+  systemctl --user is-active -q muse-experts && return 0
+  systemd-run --user --quiet --collect --unit=muse-experts --setenv=PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" --setenv=HAMBE_DIR="${HAMBE_DIR:-$HOME/hambe}" \
+    python3 "$PWD/scripts/experts.py" "$MUSE_RUNTIME_DIR/muse-experts/experts.sock" || echo "Claude and agy could not be connected: the experts use the local model"
 }
 
 # Frees its memory. Also stops a model that was not started by the studio, so only on request.
@@ -29,20 +39,26 @@ case "${1:-}" in
     for _ in $(seq 30); do [ -S "$MUSE_RUNTIME_DIR/pipewire-0" ] && docker info >/dev/null 2>&1 && break; sleep 1; done
     [ -S "$MUSE_RUNTIME_DIR/pipewire-0" ] || { echo "PipeWire is not running" >&2; exit 1; }
     hambe_model
+    experts
     docker compose up -d --no-build --remove-orphans ;;
-  stop)   docker compose stop -t 300 ui; docker compose down --timeout 5 ;;
+  stop)   docker compose stop -t 300 ui; docker compose down --timeout 5; systemctl --user stop muse-experts 2>/dev/null || true ;;
   quit)   # by hand or from the widget. The dock's service must end too, or it would still count as started
     systemctl --user stop muse-room.service 2>/dev/null || true
     "$0" stop ;;
   hambe)  # on | off: only the language model
     case "${2:-}" in on) hambe_model ;; off) hambe_stop ;; *) echo "usage: $0 hambe on|off" >&2; exit 2 ;; esac ;;
+  experts) # on (again) | off: Claude and agy for Hambe's experts
+    systemctl --user stop muse-experts 2>/dev/null || true
+    case "${2:-}" in on) experts ;; off) ;; *) echo "usage: $0 experts on|off" >&2; exit 2 ;; esac ;;
   status) docker compose ps ;;
   logs)   docker compose logs --tail 50 ;;
   levels) docker compose exec -T audio python3 /work/scripts/levels.py ;;
   ui)     # also without the dock: then only the page runs, for listening and remixing
     hambe_model
-    [ -n "$(docker compose ps -q ui)" ] && [ -n "$(docker compose ps -q hambe)" ] || { docker compose up -d --no-build --no-deps ui hambe; sleep 3; }
-    xdg-open http://127.0.0.1:8770 ;;
+    experts
+    [ -n "$(docker compose ps -q ui)" ] && [ -n "$(docker compose ps -q hambe)" ] && [ -n "$(docker compose ps -q camera)" ] \
+      || { docker compose up -d --no-build --no-deps ui hambe camera; sleep 3; }
+    xdg-open http://127.0.0.1:8770 ;;      # the legacy page is on http://127.0.0.1:8770/legacy
   guitar) ui guitar "${2:-}" ;;                     # acoustic | marshall | both
   drums)  ui drums "${2:-}" ;;                      # on | off | up | down
   record) ui record "${2:-}" ;;                     # record [name] | record stop
@@ -58,5 +74,5 @@ case "${1:-}" in
       -e DISPLAY -e XAUTHORITY=/run/xauth -e QT_X11_NO_MITSHM=1 \
       -v /tmp/.X11-unix:/tmp/.X11-unix:ro -v "${XAUTHORITY:-$HOME/.Xauthority}:/run/xauth:ro" \
       --name muse-room-carla audio carla ;;
-  *) echo "usage: $0 start|stop|quit|hambe|status|logs|ui|levels|guitar|drums|record|play|test|carla|build" >&2; exit 2 ;;
+  *) echo "usage: $0 start|stop|quit|hambe|experts|status|logs|ui|levels|guitar|drums|record|play|test|carla|build" >&2; exit 2 ;;
 esac

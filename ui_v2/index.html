@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>THE MUSE ROOM PROJECT — Studio Web App</title>
+  <link rel="icon" type="image/png" href="assets/app_logo.png" />
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="studio.css" />
+</head>
+<body>
+  <!-- Hardware Curtain Splash Screen (Shown on load / reload, rises smoothly) -->
+  <div class="curtain-splash" id="curtain-splash" role="status" aria-live="polite" title="Click to enter">
+    <div class="curtain-splash__panel">
+      <div class="curtain-splash__logo-wrap">
+        <img class="curtain-splash__logo" id="curtain-logo" src="assets/app_logo.png" alt="The Muse Room Project logo" draggable="false" />
+      </div>
+      <div class="curtain-splash__kicker">HOME STUDIO WORKSPACE // V 1.0.0</div>
+      <h1 class="curtain-splash__title">THE MUSE ROOM PROJECT</h1>
+      <div class="curtain-splash__bar"><span class="curtain-splash__fill"></span></div>
+      <div class="curtain-splash__hint">CLICK OR WAIT TO ENTER</div>
+    </div>
+  </div>
+
+  <div class="app-workspace" id="app">
+    <!-- ====================================================================
+         LEFT / CENTER: MAIN HARDWARE CANVAS (78% width)
+         ==================================================================== -->
+    <main class="hardware-stage" id="hardware-stage">
+      <!-- Live Toast Notification -->
+      <div class="hw-toast" id="hw-toast" role="status" aria-live="polite"></div>
+
+      <!-- Top Modular Header Badges (Context-aware per Window) -->
+      <header class="header-modules" aria-label="Studio routing modules">
+        <!-- Persistent App Logo Mark (Shown in all 5 views) -->
+        <button class="app-logo-badge" id="app-logo-btn" title="THE MUSE ROOM PROJECT — Replay intro or go to Setup View" aria-label="The Muse Room Project">
+          <img class="app-logo-img" id="header-app-logo" src="assets/app_logo.png" alt="The Muse Room Project" draggable="false" />
+        </button>
+
+        <!-- Window 1 Header Badges -->
+        <div class="badge-row" id="header-recording">
+          <!-- Module 1: VOCAL -->
+          <div class="module-badge-wrap">
+            <button class="module-badge" data-toggle-node="vocal" title="Vocal Mic: click to mute it in the live mix (Key: 1)">
+              <span class="module-badge__primary">VOCAL</span>
+              <span class="module-badge__secondary">
+                <span class="module-badge__sub-top">
+                  <span>DYNAMIC</span>
+                  <span class="badge-rivet" id="led-vocal"></span>
+                </span>
+                <span class="module-badge__sub-bottom">
+                  <span>MIC</span>
+                  <span class="badge-rivet" id="arm-led-vocal"></span>
+                </span>
+              </span>
+            </button>
+            <span class="badge-version" id="version-tag">V 1.0.0</span>
+          </div>
+
+          <!-- Module 2: ELECTRIC GUITAR -->
+          <div class="module-badge-wrap">
+            <button class="module-badge" data-toggle-node="electric" title="Electric Guitar Rig: click to mute it in the live mix (Key: 2)">
+              <span class="module-badge__primary module-badge__primary--stacked">
+                <span>ELECTRIC</span>
+                <span>GUITAR</span>
+              </span>
+              <span class="module-badge__secondary">
+                <span class="module-badge__sub-top">
+                  <span>GUITAR</span>
+                  <span class="badge-rivet" id="led-electric"></span>
+                </span>
+                <span class="module-badge__sub-bottom">
+                  <span>AMPLIFIER</span>
+                  <span class="badge-rivet" id="arm-led-electric"></span>
+                </span>
+              </span>
+            </button>
+          </div>
+
+          <!-- Module 3: MIXER -->
+          <div class="module-badge-wrap">
+            <button class="module-badge" id="badge-mixer" title="Click to switch to the Mixing View">
+              <span class="module-badge__primary">MIXER</span>
+              <span class="module-badge__secondary">
+                <span class="module-badge__sub-top">
+                  <span>PORTABLE</span>
+                  <span class="badge-rivet is-lit" id="led-mixer"></span>
+                </span>
+                <span class="module-badge__sub-bottom">
+                  <span>MULTI-TRACK</span>
+                  <span class="badge-rivet" id="arm-led-mixer"></span>
+                </span>
+              </span>
+            </button>
+          </div>
+
+          <!-- Module 4: ACOUSTIC GUITAR -->
+          <div class="module-badge-wrap">
+            <button class="module-badge" data-toggle-node="acoustic" title="Acoustic Guitar: click to mute it in the live mix (Key: 3)">
+              <span class="module-badge__primary module-badge__primary--stacked">
+                <span>ACOUSTIC</span>
+                <span>GUITAR</span>
+              </span>
+              <span class="module-badge__secondary">
+                <span class="module-badge__sub-top">
+                  <span>ACOUSTIC</span>
+                  <span class="badge-rivet" id="led-acoustic"></span>
+                </span>
+                <span class="module-badge__sub-bottom">
+                  <span>6-STRING</span>
+                  <span class="badge-rivet" id="arm-led-acoustic"></span>
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Window 2 Header Badge: FILM / LIVE STREAM VIEW -->
+        <div class="badge-row is-hidden" id="header-film">
+          <div class="module-badge-wrap">
+            <button class="module-badge" id="badge-film" title="Click to return to Setup View (Key: F)">
+              <span class="module-badge__primary" style="font-size:clamp(1.05rem,1.6vw,1.45rem);padding:10px 18px;">FILM</span>
+              <span class="module-badge__secondary" style="padding:0 16px;justify-content:center;font-size:clamp(0.7rem,0.9vw,0.86rem);">
+                <span>LIVE STREAM VIEW</span>
+              </span>
+            </button>
+            <span class="badge-version">V 1.0.0</span>
+          </div>
+        </div>
+
+        <!-- Window 3 Header Badge: RECORD / A/V CAPTURE -->
+        <div class="badge-row is-hidden" id="header-record">
+          <div class="module-badge-wrap">
+            <button class="module-badge" id="badge-record" title="Click to open Mixing View">
+              <span class="module-badge__primary" style="font-size:clamp(1.05rem,1.6vw,1.45rem);padding:10px 18px;">RECORD</span>
+              <span class="module-badge__secondary" style="padding:0 16px;justify-content:center;font-size:clamp(0.7rem,0.9vw,0.86rem);">
+                <span>A/V CAPTURE</span>
+              </span>
+            </button>
+            <span class="badge-version">V 1.0.0</span>
+          </div>
+        </div>
+
+        <!-- Window 3 Header Badge: MIXING / TRACK & STEM VIEW -->
+        <div class="badge-row is-hidden" id="header-mixing">
+          <div class="module-badge-wrap">
+            <button class="module-badge" id="badge-mixing" title="Click to switch to Spatial Mix View">
+              <span class="module-badge__primary" style="font-size:clamp(1rem,1.5vw,1.38rem);padding:10px 16px;">MIXING</span>
+              <span class="module-badge__secondary" style="padding:0 14px;justify-content:center;font-size:clamp(0.66rem,0.84vw,0.78rem);line-height:1.15;">
+                <span>TRACK &amp;</span>
+                <span>STEM VIEW</span>
+              </span>
+            </button>
+            <span class="badge-version">V 1.0.0</span>
+          </div>
+        </div>
+
+        <!-- Window 4 Header Badge: SPATIAL / 3D HEAD-TRACKED MIX -->
+        <div class="badge-row is-hidden" id="header-spatial">
+          <div class="module-badge-wrap">
+            <button class="module-badge" id="badge-spatial" title="Click to switch to Export View">
+              <span class="module-badge__primary" style="font-size:clamp(1rem,1.5vw,1.38rem);padding:10px 16px;">SPATIAL</span>
+              <span class="module-badge__secondary" style="padding:0 14px;justify-content:center;font-size:clamp(0.66rem,0.84vw,0.78rem);line-height:1.15;">
+                <span>3D MIX FOR</span>
+                <span>HEADPHONES</span>
+              </span>
+            </button>
+            <span class="badge-version">V 1.0.0</span>
+          </div>
+        </div>
+
+        <!-- Window 5 Header Badge: EXPORT / PREVIEW & BOUNCE -->
+        <div class="badge-row is-hidden" id="header-export">
+          <div class="module-badge-wrap">
+            <button class="module-badge" id="badge-export" title="Click to return to Setup View">
+              <span class="module-badge__primary" style="font-size:clamp(1rem,1.5vw,1.38rem);padding:10px 16px;">EXPORT</span>
+              <span class="module-badge__secondary" style="padding:0 14px;justify-content:center;font-size:clamp(0.66rem,0.84vw,0.78rem);line-height:1.15;">
+                <span>PREVIEW &amp;</span>
+                <span>BOUNCE</span>
+              </span>
+            </button>
+            <span class="badge-version">V 1.0.0</span>
+          </div>
+        </div>
+
+        <!-- Suspended 1/4" TRS Input Patch Cable (Real Asset Cutout) -->
+        <div class="patch-cable-widget" id="patch-cable" role="img" aria-label="Connection to the X8">
+          <div class="patch-cable-lead"></div>
+          <span class="patch-cable-tag" id="patch-tag">X8</span>
+          <img class="patch-cable-img" src="assets/patch_cable.png" alt="1/4 inch TRS input patch plug" draggable="false" />
+        </div>
+      </header>
+
+      <!-- ================================================================
+           WINDOW 1: RECORDING & ROUTING SETUP VIEW (Real Illustrated Assets)
+           ================================================================ -->
+      <section class="stage-view is-active" id="view-recording" aria-label="Window 1: Setup View">
+        <div class="gear-stage">
+          <div id="signal-flow-mount"></div>
+
+          <!-- LEFT COLUMN: Vocal & Electric Rig -->
+          <div class="stage-col stage-col--left">
+            <div class="instrument-node node-vocal" id="node-vocal" data-mic="sm7db" data-ctx-node="sm7db" tabindex="0" role="button" aria-label="Vocal Dynamic Mic: click to mute or to use it, right-click for more">
+              <span class="node-state-pill" id="pill-vocal"></span>
+              <img class="gear-img" src="assets/vocal_mic.png" alt="Dynamic vocal microphone" draggable="false" />
+              <span class="node-hint" id="hint-vocal">ONLINE · CH 3 · RIGHT-CLICK MUTE/SOLO</span>
+            </div>
+
+            <!-- The amp, and around the head of its guitar the wireless microphones: transmitters 1 and 2 and their receiver -->
+            <div class="rig">
+            <div class="instrument-node node-electric" id="node-electric" data-toggle-node="electric" data-ctx-node="electric" tabindex="0" role="button" aria-label="Electric Guitar Amplifier: click to mute, right-click for more">
+              <span class="node-state-pill" id="pill-electric"></span>
+              <img class="gear-img" src="assets/electric_rig.png" alt="Combo guitar amplifier and cream electric guitar" draggable="false" />
+              <span class="node-hint is-top" id="hint-electric">ONLINE · CH 4 · RIGHT-CLICK MUTE/SOLO</span>
+            </div>
+            <div class="wireless" id="node-wireless" role="group" aria-label="Wireless microphones">
+              <div class="instrument-node node-tx node-tx--1" id="node-dji1" data-mic="dji1" data-ctx-node="dji1" tabindex="0" role="button" aria-label="Wireless microphone 1: click to use it, right-click for more">
+                <span class="node-state-pill" id="pill-dji1"></span>
+                <img class="gear-img" src="assets/wireless_tx.png" alt="" draggable="false" />
+                <svg class="gear-overlay" viewBox="0 0 170 281" aria-hidden="true"><path class="tx-led" d="M129 109 L147 103 L147 114 L129 120 Z" /><text class="tx-number" transform="matrix(1 0.38 0 1 52 222)">1</text></svg>
+                <span class="node-hint" id="hint-dji1"></span>
+              </div>
+              <div class="instrument-node node-tx node-tx--2" id="node-dji2" data-mic="dji2" data-ctx-node="dji2" tabindex="0" role="button" aria-label="Wireless microphone 2: click to use it, right-click for more">
+                <span class="node-state-pill" id="pill-dji2"></span>
+                <img class="gear-img" src="assets/wireless_tx.png" alt="" draggable="false" />
+                <svg class="gear-overlay" viewBox="0 0 170 281" aria-hidden="true"><path class="tx-led" d="M129 109 L147 103 L147 114 L129 120 Z" /><text class="tx-number" transform="matrix(1 0.38 0 1 52 222)">2</text></svg>
+                <span class="node-hint" id="hint-dji2"></span>
+              </div>
+              <div class="instrument-node node-rx" id="node-rx" data-ctx-node="wireless" tabindex="0" role="button" aria-label="Receiver of the wireless microphones: click to choose the voices">
+                <img class="gear-img" src="assets/wireless_rx.png" alt="" draggable="false" />
+                <svg class="gear-overlay" viewBox="0 0 294 278" aria-hidden="true"><path class="rx-screen" d="M96 63 L120 45 L264 103 L240 125 Z" /><path class="rx-level" id="rx-level-1" pathLength="100" d="M127 57 L247 105" /><path class="rx-level" id="rx-level-2" pathLength="100" d="M113 68 L233 116" /><text class="rx-name" transform="matrix(1 0.45 0 1 40 128)">WIRELESS MIC</text></svg>
+                <span class="node-hint" id="hint-rx"></span>
+              </div>
+            </div>
+            </div>
+          </div>
+
+          <!-- CENTER HUB: 8-Channel Portable Audio Mixer (Real Asset + Live Screen Overlay) -->
+          <div class="stage-col stage-col--center">
+            <div class="instrument-node mixer-node" id="node-mixer" data-ctx-node="mixer">
+              <div class="asset-stage-frame mixer-frame">
+                <img class="gear-img mixer-img" src="assets/mixer.png" alt="8-Channel portable audio mixer" draggable="false" />
+
+                <!-- Live Recessed Display Overlay -->
+                <div class="mixer-live-screen" id="mixer-live-screen">
+                  <div class="screen-topbar">
+                    <span class="screen-format" id="screen-format">48 kHz / 32-BIT FLOAT</span>
+                    <span class="screen-timer" id="screen-timer">00:00:00</span>
+                  </div>
+                  <div class="screen-waveform-wrap">
+                    <canvas id="mixer-waveform"></canvas>
+                  </div>
+                  <div class="screen-meters" id="screen-meters"></div>
+                  <div class="screen-footbar">
+                    <span id="screen-status">STANDBY · +48V ON</span>
+                    <span class="telemetry-accent" id="screen-markers">MK 0</span>
+                  </div>
+                </div>
+
+                <!-- Live Recording LED Overlays on hardware bezel -->
+                <span class="overlay-led overlay-led--pwr is-green" id="mixer-pwr-led" title="Headphone Monitor Status"></span>
+                <span class="overlay-led overlay-led--rec" id="mixer-rec-led" title="Recording Status"></span>
+
+                <!-- Invisible Tactile Hitboxes mapped straight onto the illustrated mixer controls -->
+                <button class="hitbox hb-xy" id="xy-toggle" data-on-x8="The X-Y microphones" title="X-Y microphones: switched on the X8 itself" aria-label="X-Y microphones, switched on the X8 itself"></button>
+                <button class="hitbox hb-phantom" id="mixer-phantom-btn" data-on-x8="Phantom power" title="+48V: switched on the X8 itself" aria-label="Phantom power, switched on the X8 itself"></button>
+                <button class="hitbox hb-flow" id="mixer-flow-btn" title="Toggle Signal Flow Overlay" aria-label="Toggle signal flow overlay"></button>
+                <button class="hitbox hb-monitor" id="mixer-monitor-btn" data-on-x8="The headphone level" title="Headphones: set on the X8 or the laptop" aria-label="Headphones, set on the X8 or the laptop"></button>
+
+                <button class="hitbox hb-mark" id="btn-mark" title="HOME / MARK — Drop marker (Key: M)" aria-label="Drop take marker"></button>
+                <button class="hitbox hb-menu" id="btn-mixer-menu" title="MENU — Open Menu" aria-label="Open mixer menu"></button>
+                <button class="hitbox hb-rec" id="btn-rec" title="REC — Start / Stop recording (Key: R)" aria-label="Record take"></button>
+                <button class="hitbox hb-stop" id="btn-stop" title="STOP — Stop transport (Key: S)" aria-label="Stop transport"></button>
+                <button class="hitbox hb-play" id="btn-play" title="PLAY / PAUSE (Key: Space)" aria-label="Play or pause"></button>
+
+                <div class="hitbox hb-rotary" id="rotary-wheel" title="Loudest level of the whole mix. The input gain is set on the X8 itself." role="img" aria-label="Loudest level of the mix">
+                  <span class="rotary-chip" id="rotary-readout">-12 dB</span>
+                </div>
+              </div>
+              <span class="node-hint is-top" id="hint-mixer">REC · STOP · PLAY · MARK · MENU</span>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: Acoustic & Percussion Rig -->
+          <div class="stage-col stage-col--right">
+            <div class="instrument-node node-acoustic" id="node-acoustic" data-toggle-node="acoustic" data-ctx-node="acoustic" tabindex="0" role="button" aria-label="Acoustic 6-String Guitar: click to mute, right-click for more">
+              <span class="node-state-pill" id="pill-acoustic"></span>
+              <img class="gear-img" src="assets/acoustic_guitar.png" alt="6-string sunburst acoustic guitar on A-frame stand" draggable="false" />
+              <span class="node-hint" id="hint-acoustic">ONLINE · CH 5/6 · RIGHT-CLICK MUTE/SOLO</span>
+            </div>
+
+            <div class="instrument-node node-beats" id="node-beats" data-ctx-node="beats" aria-label="Beats sampler and sequencer — right-click for Mute/Solo">
+              <span class="node-state-pill" id="pill-beats"></span>
+              <div class="asset-stage-frame beats-frame">
+                <img class="gear-img beats-img" src="assets/beats.png" alt="Grid-pad beat machine and phrase sampler" draggable="false" />
+
+                <!-- Crisp Live Display Overlay inside BEATS screen -->
+                <div class="beats-live-screen">
+                  <div class="beats-screen-top">
+                    <span id="beats-bpm-pill">108 BPM</span>
+                    <span id="beats-state-txt" class="telemetry-accent">READY</span>
+                  </div>
+                  <div class="beats-steps" id="beats-steps"></div>
+                </div>
+
+                <!-- Tactile Hitboxes mapped straight onto the illustrated sampler -->
+                <button class="hitbox b-tap" id="beats-tap-btn" title="Tap the tempo of the practice loop" aria-label="Tap the tempo of the practice loop"></button>
+                <button class="hitbox b-pwr" id="beats-power-btn" title="Drums on or off in the live mix (Key: 4)" aria-label="Drums on or off in the live mix"></button>
+
+                <div class="hitbox b-fader" id="beats-fader" title="Drums level in the live mix" role="slider" tabindex="0" aria-label="Drums level in the live mix" aria-valuemin="-40" aria-valuemax="0">
+                  <span class="beats-fader-indicator" id="beats-fader-cap"></span>
+                </div>
+
+                <!-- Drum Velocity Pads -->
+                <button class="hitbox pad-hitbox" style="left:30%;top:55%;width:9%;height:6.5%;" data-drum="hat" title="Hi-Hat"></button>
+                <button class="hitbox pad-hitbox" style="left:43%;top:55%;width:9%;height:6.5%;" data-drum="snare" title="Snare"></button>
+                <button class="hitbox pad-hitbox" style="left:56%;top:55%;width:9%;height:6.5%;" data-drum="clap" title="Clap"></button>
+
+                <button class="hitbox pad-hitbox" style="left:30%;top:64.5%;width:9%;height:6.5%;" data-drum="kick" title="Kick"></button>
+                <button class="hitbox pad-hitbox" style="left:43%;top:64.5%;width:9%;height:6.5%;" data-drum="tom" title="Tom"></button>
+                <button class="hitbox pad-hitbox" style="left:56%;top:64.5%;width:9%;height:6.5%;" data-drum="rim" title="Rim"></button>
+
+                <button class="hitbox pad-hitbox" style="left:30%;top:74%;width:9%;height:6.5%;" data-drum="bass" title="Sub"></button>
+                <button class="hitbox pad-hitbox" style="left:43%;top:74%;width:9%;height:6.5%;" data-drum="oh" title="Open Hat"></button>
+                <button class="hitbox pad-hitbox" style="left:56%;top:74%;width:9%;height:6.5%;" data-drum="fx" title="Perc FX"></button>
+
+                <button class="hitbox b-play" id="beats-play-btn" title="Practice loop: a click for you, made by this page, never recorded" aria-label="Practice loop on or off"></button>
+              </div>
+              <span class="node-hint is-top" id="hint-beats">ONLINE · USB · TAP PADS OR ORANGE KEY</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           WINDOW 2: FILM VIEW (Live Stream & Color Grading)
+           ================================================================ -->
+      <section class="stage-view" id="view-film" aria-label="Window 2: Film View — Live Stream & Color Grading">
+        <div class="film-stage">
+          <!-- Widescreen Hardware-Bezeled Live Stream Monitor -->
+          <div class="film-monitor-frame">
+            <span class="screw screw--tl"></span>
+            <span class="screw screw--tr"></span>
+            <span class="screw screw--bl"></span>
+            <span class="screw screw--br"></span>
+
+            <div class="film-monitor-bezel">
+              <div class="film-monitor-screen">
+                <!-- The live picture: a page of camera.py, loaded by app.js only while this window is open -->
+                <div class="camera-view" id="film-view"></div>
+
+                <!-- Viewfinder reticle brackets -->
+                <span class="vf-bracket vf-tl"></span>
+                <span class="vf-bracket vf-tr"></span>
+                <span class="vf-bracket vf-bl"></span>
+                <span class="vf-bracket vf-br"></span>
+
+                <!-- Side live audio level ladders -->
+                <div class="film-ladder film-ladder--l" id="film-ladder-l"></div>
+                <div class="film-ladder film-ladder--r" id="film-ladder-r"></div>
+
+                <!-- Crisp Live Telemetry Overlay -->
+                <div class="film-hud-top">
+                  <div class="film-hud-left">
+                    <span class="film-live-pill" id="film-live-pill"><span class="film-live-dot"></span><span id="film-live-txt">LIVE</span></span>
+                    <span class="film-rec-clock" id="film-rec-clock">00:00:00 <span id="film-rec-tag">STBY</span></span>
+                  </div>
+                  <div class="film-hud-right">
+                    <span id="film-format-readout">1080P</span>
+                  </div>
+                </div>
+
+                <div class="film-hud-bottom">
+                  <span id="film-cam-label">CAMERA 01 — MAIN VIEW</span>
+                  <div class="film-cam-switcher" role="group" aria-label="View">
+                    <button class="cam-chip" id="view-compare" aria-pressed="false" title="Half without the look">COMPARE</button>
+                    <button class="cam-chip" id="view-grid" aria-pressed="false" title="Every look at once: click one to use it">ALL LOOKS</button>
+                    <button class="cam-chip" id="view-full">FULL SCREEN</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Lower Control Row: LUT Filter Strip + Studio Lighting Rotary Module -->
+          <div class="film-controls-row">
+            <!-- Unified Tactile Video Color Filter / LUT Strip -->
+            <div class="filter-rack-housing">
+              <span class="screw screw--tl"></span>
+              <span class="screw screw--tr"></span>
+              <span class="screw screw--bl"></span>
+              <span class="screw screw--br"></span>
+              <div class="rack-tabs" id="rack-tabs" role="tablist" aria-label="Looks and picture controls"></div>
+              <div class="filter-rack" id="filter-rack"></div>
+            </div>
+
+            <!-- Studio Lighting Rotary Dimmer Module -->
+            <div class="lighting-module" aria-label="Studio lighting dimmers">
+              <span class="screw screw--tl"></span>
+              <span class="screw screw--tr"></span>
+              <span class="screw screw--bl"></span>
+              <span class="screw screw--br"></span>
+              <div class="filter-rack-caption" id="light-caption">STUDIO LIGHTING</div>
+              <div class="lighting-knobs" id="lighting-knobs"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           WINDOW 3: RECORD VIEW (Zoomed-In Distraction-Free A/V Capture)
+           ================================================================ -->
+      <section class="stage-view" id="view-record" aria-label="Window 3: Record View — A/V Capture Console">
+        <!-- What the studio is used for: takes, or a call -->
+        <div class="call-bar" id="call-bar">
+          <div class="call-switch" role="group" aria-label="What the studio is used for">
+            <button id="mode-record" title="Record takes">RECORD</button><button id="mode-call" title="Use the studio as microphone and camera in a call or stream">CALL</button>
+          </div>
+          <div class="call-tools is-hidden" id="call-tools">
+            <div class="call-switch call-switch--small" role="group" aria-label="What the others hear">
+              <button id="call-talk" title="Only your voice, clean: no reverb, no instruments">VOICE ONLY</button><button id="call-perform" title="Voice, guitars and drums, as in your headphones">FULL MIX</button>
+            </div>
+            <span class="call-lamp" id="call-mic"></span>
+            <span class="call-lamp" id="call-cam"></span>
+            <label class="strip-slider call-delay" title="Clap once in the call or in a recording of it. Hear the clap before you see it: move right. See it first: move left."><span>SOUND&nbsp;LATER</span><input class="hw-slider" id="call-delay" type="range" min="0" max="500" step="5"><output id="call-delay-out"></output></label>
+          </div>
+        </div>
+        <div class="rec-console-stage">
+          <div class="rec-console-frame">
+            <img class="rec-console-img" src="assets/recorder_closeup.png" alt="Zoomed-in portable multi-track recorder" draggable="false" />
+
+            <!-- Enlarged Live Telemetry Screen Overlay -->
+            <div class="rec-live-screen">
+              <div class="rec-screen-top">
+                <div class="rec-pill" id="rv-pill"><span class="rec-pill-dot"></span><span id="rv-pill-text">STBY // A/V</span></div>
+                <div class="rec-clock-block">
+                  <div class="rec-clock" id="rv-clock">00:00:00.0</div>
+                  <div class="rec-format" id="rv-format">48 kHz / 32-BIT FLOAT // 1080P SYNC</div>
+                </div>
+              </div>
+
+              <div class="rec-wave-wrap">
+                <canvas id="rv-waveform"></canvas>
+              </div>
+
+              <div class="rec-meters" id="rv-meters"></div>
+
+              <div class="rec-footbar" id="rv-footbar">STANDBY // ALL CHANNELS RECORD SEPARATELY</div>
+            </div>
+
+            <!-- Live status LED next to button deck -->
+            <span class="rec-deck-led" id="rv-deck-led"></span>
+
+            <!-- Tactile Hitboxes mapped onto the zoomed-in recorder buttons -->
+            <button class="hitbox rv-hb-mark" id="rv-btn-mark" title="Drop take marker (Key: M)" aria-label="Drop take marker"></button>
+            <button class="hitbox rv-hb-menu" id="rv-btn-menu" title="Open Menu" aria-label="Open menu"></button>
+            <button class="hitbox rv-hb-rec" id="rv-btn-rec" title="Start / Stop Recording (Key: R)" aria-label="Record or stop take"></button>
+            <button class="hitbox rv-hb-stop" id="rv-btn-stop" title="Stop transport (Key: S)" aria-label="Stop transport"></button>
+            <button class="hitbox rv-hb-play" id="rv-btn-play" title="Play / Pause take (Key: Space)" aria-label="Play or pause"></button>
+            <div class="hitbox rv-hb-rotary" id="rv-rotary" title="Master mix level"><span class="rotary-chip" id="rv-rotary-readout">-∞ dB</span></div>
+          </div>
+
+          <!-- Compact Hardware Side Module: Talk Mode (Disables Voice Reverb) -->
+          <div class="record-side">
+          <aside class="talk-mode-module" aria-label="Voice talk mode">
+            <span class="screw screw--tl"></span>
+            <span class="screw screw--tr"></span>
+            <span class="screw screw--bl"></span>
+            <span class="screw screw--br"></span>
+            <div class="talk-mode__caption">VOICE FX</div>
+            <button class="talk-mode__switch" id="btn-talk-mode" type="button" aria-pressed="false" title="Toggle Talk Mode — disables reverb on the voice tracks">
+              <span class="talk-mode__led" aria-hidden="true"></span>
+              <span class="talk-mode__title">TALK<br />MODE</span>
+            </button>
+            <div class="talk-mode__status" id="talk-mode-status">REVERB ON</div>
+            <div class="talk-mode__sub">DISABLES REVERB<br />ON VOICE TRACKS</div>
+          </aside>
+          <!-- Reminder: a clap in the picture shows how sound and picture belong together. Only for takes, not in call mode -->
+          <aside class="clap-module" id="clap-box" role="status">
+            <div class="clap__title" id="clap-title">CLAP ONCE</div>
+            <div class="clap__sub" id="clap-sub"></div>
+          </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           WINDOW 4: MIXING VIEW (Left Takes List + Logic Pro-Style Stems)
+           ================================================================ -->
+      <section class="stage-view" id="view-mixing" aria-label="Window 3: Mixing View — Track & Stem Timeline">
+        <div class="daw-layout">
+          <!-- Left-Docked Vertical Scrollable TAKES Panel -->
+          <aside class="takes-panel" aria-label="Session takes">
+            <span class="screw screw--tl"></span>
+            <span class="screw screw--tr"></span>
+            <span class="screw screw--bl"></span>
+            <span class="screw screw--br"></span>
+            <div class="takes-panel__header">TAKES</div>
+            <div class="takes-panel__screen">
+              <div class="takes-panel__list" id="mixing-takes-list"></div>
+            </div>
+          </aside>
+
+          <!-- Widescreen Multi-Track DAW Hardware Screen -->
+          <div class="daw-frame">
+            <span class="screw screw--tl"></span>
+            <span class="screw screw--tr"></span>
+            <span class="screw screw--bl"></span>
+            <span class="screw screw--br"></span>
+            <div class="daw-screen">
+              <!-- Transport & Timecode Bar -->
+              <div class="daw-topbar">
+                <div class="daw-transport">
+                  <button class="daw-btn" id="mix-stop">■ STOP</button>
+                  <button class="daw-btn" id="mix-play">▶ PLAY</button>
+                  <button class="daw-btn" id="mix-loop">↻ LOOP</button>
+                  <button class="daw-btn" id="mix-rec"><span class="rec-pip"></span> RECORD</button>
+                </div>
+                <div class="daw-timecode" id="mix-timecode">00:01:24:08</div>
+                <div class="daw-tempo">
+                  <strong id="mix-title">NO TAKE</strong>
+                  <span id="mix-when"></span>
+                </div>
+              </div>
+
+              <!-- Tactile Track Scrubber Bar (Window 3) -->
+              <div class="scrubber-bar" data-scrubber="mixing">
+                <span class="scrubber-time">00:00:00</span>
+                <div class="scrubber-track" id="scrubber-track-mix" role="slider" aria-label="Mixing track scrubber" tabindex="0">
+                  <div class="scrubber-ticks"></div>
+                  <div class="scrubber-fill" id="scrubber-fill-mix"></div>
+                  <div class="scrubber-thumb" id="scrubber-thumb-mix">
+                    <i></i><i></i><i></i>
+                  </div>
+                </div>
+                <span class="scrubber-time" id="scrubber-end-mix">00:01:32</span>
+              </div>
+
+              <!-- Timeline Ruler + 5 Color-Coded Stem Lanes -->
+              <div class="daw-body">
+                <div class="daw-ruler-row">
+                  <div class="daw-header-spacer"></div>
+                  <div class="daw-ruler" id="daw-ruler" title="Click or drag to move playhead"></div>
+                </div>
+                <div class="daw-lanes" id="daw-lanes">
+                  <div class="daw-selection" id="daw-selection" hidden></div>
+                  <div class="daw-playhead" id="daw-playhead">
+                    <span class="daw-playhead-flag"></span>
+                  </div>
+                </div>
+                <div class="stage-note" id="mix-note" role="status"></div>
+              </div>
+
+              <!-- Controls of the open remix: the whole mix, and the tone of the chosen track -->
+              <div class="remix-strip" id="remix-strip"></div>
+              <div class="remix-strip trim-strip is-hidden" id="trim-strip"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           WINDOW 4: SPATIAL MIX VIEW (3D Binaural Panner)
+           ================================================================ -->
+      <section class="stage-view" id="view-spatial" aria-label="Window 4: Spatial Mix View — 3D Mix for Headphones">
+        <div class="daw-layout">
+          <!-- Left-Docked Vertical Scrollable TAKES Panel (Synced with W3) -->
+          <aside class="takes-panel" aria-label="Session takes">
+            <span class="screw screw--tl"></span>
+            <span class="screw screw--tr"></span>
+            <span class="screw screw--bl"></span>
+            <span class="screw screw--br"></span>
+            <div class="takes-panel__header">TAKES</div>
+            <div class="takes-panel__screen">
+              <div class="takes-panel__list" id="spatial-takes-list"></div>
+            </div>
+          </aside>
+
+          <!-- Widescreen 3D Listener Head-Centric Soundstage Hardware Screen -->
+          <div class="daw-frame">
+            <span class="screw screw--tl"></span>
+            <span class="screw screw--tr"></span>
+            <span class="screw screw--bl"></span>
+            <span class="screw screw--br"></span>
+            <div class="daw-screen spatial-screen">
+              <!-- Transport & Spatial Engine Bar -->
+              <div class="daw-topbar">
+                <div class="daw-transport">
+                  <button class="daw-btn" id="sp-stop">■ STOP</button>
+                  <button class="daw-btn" id="sp-play">▶ PLAY</button>
+                  <button class="daw-btn daw-btn--binaural is-active" id="sp-binaural">
+                    <span>🎧 BINAURAL ON</span>
+                    <span class="sp-led" id="sp-binaural-led"></span>
+                  </button>
+                </div>
+                <div class="daw-timecode" id="sp-timecode">00:01:24:08</div>
+                <div class="daw-tempo">
+                  <strong id="sp-title">NO TAKE</strong>
+                  <span id="sp-when"></span>
+                </div>
+              </div>
+
+              <!-- Tactile Track Scrubber Bar (Window 4) -->
+              <div class="scrubber-bar" data-scrubber="spatial">
+                <span class="scrubber-time">00:00:00</span>
+                <div class="scrubber-track" id="scrubber-track-sp" role="slider" aria-label="Spatial track scrubber" tabindex="0">
+                  <div class="scrubber-ticks"></div>
+                  <div class="scrubber-fill" id="scrubber-fill-sp"></div>
+                  <div class="scrubber-thumb" id="scrubber-thumb-sp">
+                    <i></i><i></i><i></i>
+                    <span class="scrubber-callout" id="scrubber-callout-sp">00:00:31</span>
+                  </div>
+                </div>
+                <span class="scrubber-time" id="scrubber-end-sp">00:01:32</span>
+              </div>
+
+              <!-- 3D Soundstage Viewport -->
+              <div class="spatial-viewport" id="spatial-viewport">
+                <canvas id="spatial-canvas"></canvas>
+                <img class="spatial-head-img" id="spatial-head-img" src="assets/spatial_head.png" alt="Listener head wearing studio headphones" draggable="false" />
+                <div class="spatial-pucks" id="spatial-pucks"></div>
+
+                <!-- Selected Puck Readout & Elevation Control -->
+                <div class="spatial-readout" id="spatial-readout">
+                  <div class="spatial-readout__title" id="sp-sel-title"></div>
+                  <div class="spatial-readout__coords" id="sp-sel-coords"></div>
+                  <label class="spatial-readout__el"><span>HEIGHT</span><input class="hw-slider" id="sp-el-slider" type="range" min="-40" max="90" step="1" value="0" /></label>
+                  <label class="spatial-readout__el"><span>WIDTH</span><input class="hw-slider" id="sp-width-slider" type="range" min="0" max="180" step="5" value="30" /></label>
+                </div>
+                <div class="stage-note" id="sp-note" role="status"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           WINDOW 5: EXPORT VIEW (Preview, 16:9/9:16 Crop, Bounce & Share)
+           ================================================================ -->
+      <section class="stage-view" id="view-export" aria-label="Window 5: Export View — Preview & Bounce">
+        <div class="daw-layout">
+          <!-- Left-Docked Vertical Scrollable TAKES Panel (Synced with W3 & W4) -->
+          <aside class="takes-panel" aria-label="Session takes">
+            <span class="screw screw--tl"></span>
+            <span class="screw screw--tr"></span>
+            <span class="screw screw--bl"></span>
+            <span class="screw screw--br"></span>
+            <div class="takes-panel__header">TAKES</div>
+            <div class="takes-panel__screen">
+              <div class="takes-panel__list" id="export-takes-list"></div>
+            </div>
+          </aside>
+
+          <!-- Widescreen Hardware Preview & Export Console -->
+          <div class="daw-frame">
+            <span class="screw screw--tl"></span>
+            <span class="screw screw--tr"></span>
+            <span class="screw screw--bl"></span>
+            <span class="screw screw--br"></span>
+            <div class="daw-screen export-console">
+              <!-- Left Column: Video Preview + Master Waveform + Scrubber + L/R Meters -->
+              <div class="export-main">
+                <div class="export-preview-box" id="export-preview-box">
+                  <div class="camera-view" id="export-view"></div>
+
+                  <!-- 9:16 Vertical Crop Mask Overlays (Draggable horizontally!) -->
+                  <div class="crop-mask crop-mask--l" id="crop-mask-l"></div>
+                  <div class="crop-mask crop-mask--r" id="crop-mask-r"></div>
+                  <div class="crop-guide-frame" id="crop-guide-frame" title="Drag horizontally to reframe 9:16 crop (double-click to center)" role="slider" aria-label="Horizontal 9:16 crop position">
+                    <span class="crop-grip crop-grip--l"></span>
+                    <span class="crop-grip crop-grip--r"></span>
+                    <span class="crop-pos-chip" id="crop-pos-chip">↔ 50%</span>
+                  </div>
+
+                  <!-- Top-left Preview Badge -->
+                  <span class="export-preview-pill"><span class="film-live-dot"></span><span id="export-pill">LIVE FRAMING</span></span>
+                  <span class="export-preview-meta" id="export-preview-meta"></span>
+
+                  <!-- Aspect Ratio Switcher tucked cleanly in top-right corner -->
+                  <div class="aspect-panel" role="group" aria-label="Aspect ratio crop switcher">
+                    <span class="aspect-panel__title">ASPECT RATIO</span>
+                    <div class="aspect-panel__btns">
+                      <button class="aspect-btn is-active" data-aspect="16:9">16:9</button>
+                      <button class="aspect-btn" data-aspect="9:16">9:16<small>VERTICAL</small></button>
+                    </div>
+                    <span class="aspect-panel__sub">PREVIEW CROP</span>
+                  </div>
+                </div>
+
+                <!-- Master Stereo Waveform Strip -->
+                <div class="export-wave-wrap">
+                  <canvas id="export-wave-canvas"></canvas>
+                  <div class="export-wave-playhead" id="export-wave-playhead"></div>
+                </div>
+
+                <!-- Compact Transport + Tactile Scrubber -->
+                <div class="export-transport-row">
+                  <button class="daw-btn" id="exp-stop">■ STOP</button>
+                  <button class="daw-btn" id="exp-play">▶ PLAY</button>
+                  <div class="scrubber-track export-scrubber" id="scrubber-track-exp" role="slider" aria-label="Export preview scrubber" tabindex="0">
+                    <div class="scrubber-ticks"></div>
+                    <div class="scrubber-fill" id="scrubber-fill-exp"></div>
+                    <div class="scrubber-thumb" id="scrubber-thumb-exp"><i></i><i></i><i></i></div>
+                  </div>
+                  <div class="export-clock">
+                    <strong id="exp-cur-time">00:00:31</strong>
+                    <span id="exp-end-time">00:01:32</span>
+                  </div>
+                </div>
+
+                <!-- Horizontal Stereo L / R LED Ladder Meters -->
+                <div class="export-meters">
+                  <div class="export-meter-row"><span>L</span><div class="export-led-strip" id="exp-meter-l"></div></div>
+                  <div class="export-meter-row"><span>R</span><div class="export-led-strip" id="exp-meter-r"></div></div>
+                </div>
+              </div>
+
+              <!-- Right Column: Export Format Deck + Bounce + Direct Share -->
+              <aside class="export-side">
+                <div class="export-card">
+                  <span class="export-card__title">EXPORT FORMAT</span>
+                  <div class="format-grid" id="export-format-seg">
+                    <button class="fmt-key is-active" data-fmt="mp3"><strong>MP3</strong><small>SMALL</small></button>
+                    <button class="fmt-key" data-fmt="wav"><strong>WAV</strong><small>24-BIT</small></button>
+                    <button class="fmt-key" data-fmt="flac"><strong>FLAC</strong><small>LOSSLESS</small></button>
+                    <button class="fmt-key" data-fmt="m4a"><strong>M4A</strong><small>APPLE LOSSLESS</small></button>
+                    <button class="fmt-key" data-fmt="aiff"><strong>AIFF</strong><small>APPLE MUSIC</small></button>
+                    <button class="fmt-key" data-fmt="mp4"><strong>MP4</strong><small>VIDEO WITH LOOK</small></button>
+                    <button class="fmt-key" data-fmt="mov" title="The camera's own pictures without a look, and the exact sound, for an editing program. About 1.6 GB a minute."><strong>MOV</strong><small>VIDEO TO EDIT</small></button>
+                  </div>
+                  <label class="strip-slider picture-delay" id="picture-delay" title="If the lips move after the voice, move this to the right. New takes use the same value."><span>PICTURE&nbsp;EARLIER</span><input class="hw-slider" id="delay-slider" type="range" min="-300" max="600" step="10"><output id="delay-out"></output></label>
+                  <div class="segmented" id="export-version" role="group" aria-label="Version"><button data-ver="mix">HEADPHONES 3D</button><button data-ver="mix_speakers">SPEAKERS</button></div>
+                </div>
+
+                <button class="export-go-btn" id="btn-run-bounce">↗ EXPORT FILE</button>
+                <div class="bounce-bar">
+                  <div class="bounce-bar__fill" id="bounce-progress"></div>
+                </div>
+
+                <div class="export-card">
+                  <span class="export-card__title">DIRECT SHARE · NOT YET</span>
+                  <div class="share-stack">
+                    <button class="share-btn is-later" aria-disabled="true" data-later="Instagram is not connected yet. Export the file and upload it there yourself.">INSTAGRAM</button>
+                    <button class="share-btn is-later" aria-disabled="true" data-later="Tiktok is not connected yet. Export the file and upload it there yourself.">TIKTOK</button>
+                    <button class="share-btn is-later" aria-disabled="true" data-later="Youtube is not connected yet. Export the file and upload it there yourself.">YOUTUBE</button>
+                  </div>
+                </div>
+
+                <div class="export-status" id="export-status-line"></div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Mechanical Navigation Bar (Context-aware per Window) -->
+      <nav class="bottom-nav bottom-nav--flex" aria-label="Primary studio actions">
+        <div class="nav-group-left" id="bottom-nav-left">
+          <button class="hw-nav-key" id="nav-setup" data-open-drawer="setup">SETUP</button>
+          <button class="hw-nav-key hw-nav-key--view" data-goto="recording" id="nav-btn-rec">SETUP VIEW</button>
+          <button class="hw-nav-key hw-nav-key--view" data-goto="film" id="nav-btn-film">FILM VIEW</button>
+          <button class="hw-nav-key hw-nav-key--view" data-goto="record" id="nav-btn-record">RECORD VIEW</button>
+          <button class="hw-nav-key hw-nav-key--view" data-goto="mixing" id="nav-btn-mix">MIXING VIEW</button>
+          <button class="hw-nav-key hw-nav-key--view" data-goto="spatial" id="nav-btn-sp">SPATIAL VIEW</button>
+          <button class="hw-nav-key hw-nav-key--view" data-goto="export" id="nav-btn-exp">EXPORT VIEW</button>
+        </div>
+        <div class="nav-group-center">
+          <button class="hw-nav-key" id="nav-menu" data-open-drawer="menu">MENU</button>
+        </div>
+        <div class="nav-group-right">
+          <button class="hw-nav-key" id="nav-help" data-open-drawer="help">HELP</button>
+        </div>
+      </nav>
+
+      <!-- Hardware Drawer / Modal Overlays -->
+      <div class="hw-drawer-backdrop" id="drawer-backdrop">
+        <div class="hw-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+          <div class="hw-drawer__header">
+            <div class="hw-drawer__title">
+              <span class="hw-drawer__tag" id="drawer-tag">SYSTEM</span>
+              <span id="drawer-title">SETUP</span>
+            </div>
+            <button class="hw-btn hw-btn--orange" id="drawer-close">ESC / Close</button>
+          </div>
+          <div class="hw-drawer__body" id="drawer-body"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Mobile / Tablet Floating Studio Agent Toggle Button (hidden on desktop > 1024px) -->
+    <button class="mobile-chat-fab" id="mobile-chat-fab" aria-label="Toggle Studio Agent" aria-expanded="false">
+      <span>HAMBE</span>
+      <span id="mobile-chat-sparkle"></span>
+    </button>
+    <div class="mobile-chat-backdrop" id="mobile-chat-backdrop"></div>
+
+    <!-- ====================================================================
+         RIGHT-DOCKED: MINIMALIST HARDWARE STUDIO AGENT SIDEBAR (22%, 280–340px)
+         ==================================================================== -->
+    <aside class="chat-sidebar" id="chat-sidebar" aria-label="Studio Agent Assistant">
+      <div class="chat-sidebar__header">
+        <div class="chat-sidebar__title">HAMBE</div>
+        <div class="chat-sidebar__badge-icon" id="chat-header-sparkle" aria-hidden="true"></div>
+        <button class="chat-sidebar__close" id="mobile-chat-close" aria-label="Close Studio Agent">✕</button>
+      </div>
+
+      <div class="chat-sidebar__frame">
+        <div class="chat-sidebar__messages" id="chat-messages" role="log" aria-live="polite"></div>
+      </div>
+
+      <div class="chat-status" id="chat-status" role="status"></div>
+
+      <form class="chat-sidebar__input-bar" id="chat-form" autocomplete="off">
+        <input
+          class="chat-sidebar__input"
+          id="chat-input"
+          type="text"
+          placeholder="Message to Hambe"
+          maxlength="1000"
+          aria-label="Message to Hambe"
+        />
+        <button class="hw-btn hw-btn--orange" type="submit" id="chat-send">SEND</button>
+      </form>
+    </aside>
+  </div>
+
+  <!-- Compact Hardware-Styled Right-Click Context Menu (Mute / Solo / Arm) -->
+  <div class="hw-ctx-menu" id="hw-ctx-menu" role="menu" aria-hidden="true">
+    <div class="hw-ctx-menu__head" id="ctx-head">VOCAL · CH 3</div>
+    <button class="hw-ctx-item" id="ctx-main" role="menuitem">Use as the main voice</button>
+    <button class="hw-ctx-item" id="ctx-second" role="menuitem">Use as the second voice</button>
+    <button class="hw-ctx-item" id="ctx-mute" role="menuitem">Mute Track</button>
+    <button class="hw-ctx-item" id="ctx-solo" role="menuitem">Solo Track</button>
+    <button class="hw-ctx-item" id="ctx-tune" role="menuitem">Tune for a singer</button>
+    <div class="hw-ctx-sep"></div>
+    <div class="hw-ctx-info" id="ctx-info">ALWAYS RECORDED ON ITS OWN TRACK</div>
+  </div>
+
+  <script src="assets.js"></script>
+  <script src="adapters/transport.js"></script>
+  <script src="adapters/mock.js"></script>
+  <script src="adapters/sound.js"></script>
+  <script src="adapters/camera.js"></script>
+  <script src="adapters/light.js"></script>
+  <script src="adapters/chat.js"></script>
+  <script src="adapters/call.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

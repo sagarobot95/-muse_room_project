@@ -2,7 +2,6 @@
 
 Run with ./muse_room.sh test. The chain disconnects the X8, voice and headphones meanwhile, so not during a take.
 """
-import json
 import signal
 import subprocess
 import sys
@@ -11,10 +10,11 @@ import wave
 
 import numpy as np
 
+import guitar_mix
 import pw
 from measure import RATE, Report, db, eq_curve, response
 
-cfg = json.load(open("/work/config/guitar.json"))
+cfg = guitar_mix.load()
 rng = np.random.default_rng(2)
 SECONDS = 12
 a_noise, b_noise, d_noise = rng.normal(0, 10 ** (-20 / 20), (3, SECONDS * RATE))

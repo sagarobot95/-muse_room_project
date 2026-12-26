@@ -5,7 +5,7 @@ x-audio: &audio
   user: "${MUSE_UID:-1000}:${MUSE_GID:-1000}"
   network_mode: none
   restart: "no"          # the dock decides when this runs, see systemd/
-  environment:
+  environment: &env
     PIPEWIRE_RUNTIME_DIR: /run/pw
     PYTHONUNBUFFERED: "1"
     PYTHONDONTWRITEBYTECODE: "1"
@@ -31,7 +31,7 @@ services:
       timeout: 10s
       start_period: 10s
 
-  vocal:                 # SM7dB vocal chain, settings in config/vocal.json
+  vocal:                 # vocal chain of the SM7dB or a DJI microphone, settings in config/vocal.json
     <<: *audio
     container_name: muse-room-vocal
     restart: on-failure:5            # come back by itself after a crash
@@ -39,6 +39,18 @@ services:
     depends_on: [audio]
     healthcheck:
       test: ["CMD", "python3", "/work/scripts/vocal_chain.py", "--check"]
+      interval: 15s
+      timeout: 10s
+      start_period: 15s
+
+  vocal2:                # the same chain for a second voice. Which microphones: config/mics.json, chosen on the page
+    <<: *audio
+    container_name: muse-room-vocal2
+    restart: on-failure:5
+    command: ["python3", "/work/scripts/vocal_chain.py", "2"]
+    depends_on: [audio]
+    healthcheck:
+      test: ["CMD", "python3", "/work/scripts/vocal_chain.py", "2", "--check"]
       interval: 15s
       timeout: 10s
       start_period: 15s
@@ -55,23 +67,69 @@ services:
       timeout: 10s
       start_period: 15s
 
+  call:                  # the microphone "Muse Room" for call apps, see scripts/call.py. Silent until call mode is switched on
+    <<: *audio
+    container_name: muse-room-call
+    restart: on-failure:5
+    command: ["python3", "/work/scripts/call.py"]
+    depends_on: [audio]
+    healthcheck:
+      test: ["CMD", "python3", "/work/scripts/call.py", "--check"]
+      interval: 15s
+      timeout: 10s
+      start_period: 15s
+
   ui:                    # control page on http://127.0.0.1:8770, also runs the takes
     <<: *audio
     container_name: muse-room-ui
-    network_mode: bridge             # needed to publish the port, which only this laptop can reach
+    network_mode: bridge             # needed to publish the port, which only this laptop can reach, and to reach the light hub
     ports: ["127.0.0.1:8770:8770"]
     restart: on-failure:5
     stop_grace_period: 5m            # a running take is saved first
+    environment:
+      <<: *env
+      MUSE_LIGHT_HUB: ${MUSE_LIGHT_HUB:-}      # address of the light hub, from .env. Empty: no light on the page
+      MUSE_BG_LIGHTS: ${MUSE_BG_LIGHTS:-}      # the only other lamps the page and Hambe may change. Empty: none
     command: ["python3", "/work/scripts/ui_server.py"]
     depends_on: [audio]
     volumes:
       - ${MUSE_RUNTIME_DIR:-/run/user/1000}/pipewire-0:/run/pw/pipewire-0
       - ./scripts:/work/scripts:ro
+      - ./ui_v2:/work/ui_v2:ro       # the page with the five windows, http://127.0.0.1:8770 leads to it
       - ./config:/work/config        # writable: the page changes the mix settings
+      - ./luts:/work/luts:ro
       - ./recordings:/work/recordings
       - /etc/localtime:/etc/localtime:ro
     healthcheck:
       test: ["CMD", "python3", "/work/scripts/ui_client.py", "check"]
+      interval: 15s
+      timeout: 10s
+      start_period: 15s
+
+  camera:                # live view of the camera with LUTs, on http://127.0.0.1:8771 and as a card on the control page
+    image: muse-room-audio:local
+    user: "${MUSE_UID:-1000}:${MUSE_GID:-1000}"
+    container_name: muse-room-camera
+    ports: ["127.0.0.1:8771:8771"]
+    restart: on-failure:5
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    group_add: ["${MUSE_VIDEO_GID:-44}"]
+    device_cgroup_rules: ["c 81:* rw"]           # video devices only, although all of /dev is visible
+    environment:
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: ["python3", "/work/scripts/camera.py"]
+    volumes:
+      - /dev:/dev:ro                 # so the Cam Link can be plugged in at any time
+      - ./scripts:/work/scripts:ro
+      - ./luts:/work/luts:ro
+      - ./config/look:/work/config/look          # writable: the look of the picture
+      - ./recordings:/work/recordings            # the pictures of a take, next to its sound
+    healthcheck:
+      test: ["CMD", "python3", "/work/scripts/camera.py", "--check"]
       interval: 15s
       timeout: 10s
       start_period: 15s
@@ -92,6 +150,9 @@ services:
     volumes:
       - ./scripts:/work/scripts:ro
       - ./config:/work/config:ro
+      - ./luts:/work/luts:ro
+      - ./memory:/work/memory          # what the experts learned, and the journal for training a local model later
+      - ${MUSE_RUNTIME_DIR:-/run/user/1000}/muse-experts:/run/experts:ro       # scripts/experts.py: Claude and agy
     healthcheck:
       test: ["CMD", "python3", "/work/scripts/hambe.py", "--check"]
       interval: 15s

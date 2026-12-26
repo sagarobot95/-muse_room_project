@@ -1,6 +1,5 @@
 """Plays a take's mix.wav from a position in seconds, in the laptop headphones only, never the speakers."""
 import os
-import subprocess
 import sys
 
 import pw
@@ -14,7 +13,7 @@ if not sink:
     sys.exit("Plug headphones into the laptop first.")
 frames = (os.path.getsize(path) - 44) // FRAME
 skip = min(max(0, int(at * RATE)), frames)
-p = subprocess.Popen(["pw-play", "--target", sink, "/dev/stdin"], stdin=subprocess.PIPE)
+p = pw.play(sink)
 try:
     with open(path, "rb") as f:
         f.seek(44 + skip * FRAME)

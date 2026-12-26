@@ -1,11 +1,16 @@
 """Small PipeWire helpers shared by the studio scripts."""
 import json
+import re
 import subprocess
+import sys
+import threading
 
 X8 = "Portacapture_X8"
 # X8 jack -> index of its USB channel (0-based). USB 1-2 carry the X8's own stereo mix.
 X8_CHANNEL = {"mixL": 0, "mixR": 1, "in1": 2, "in2": 3, "in3": 4, "in4": 5, "in5": 6, "in6": 7}
 
+
+FIRST = 0.03                    # seconds from the start of a stream to its first sound, until PipeWire knows better a second later
 
 # Audio block size while the studio runs: about 5 ms instead of the desktop's usual 21, so the voice lags less in the
 # headphones. It stays locked until the audio container stops, because Carla crashed when it changed while running.
@@ -17,7 +22,19 @@ def lock_block_size(size):
     subprocess.run(["pw-metadata", "-n", "settings", "0", "clock.force-quantum", str(size)],
                    check=True, timeout=5, stdout=subprocess.DEVNULL)
 
+
+def block_size(objs):
+    """The size that is locked now, or 0."""
+    for o in objs:
+        for m in o.get("metadata") or []:
+            if m.get("key") == "clock.force-quantum":
+                return int(m["value"])
+    return 0
+
+
 EP_STANDIN = "muse_EP-133"
+DJI_STANDIN = "muse_DJI"           # for tests without the receiver
+DJI_VENDOR = "2ca3"
 
 
 def dump():
@@ -68,6 +85,19 @@ def ep133_node(objs):
     return min(names, key=lambda n: n == EP_STANDIN) if names else None
 
 
+def dji_node(objs):
+    """The USB audio of a DJI wireless microphone receiver, or None. Known by the maker's number: the name differs between models."""
+    maker = {o["id"] for o in objs if o["type"].endswith(":Device") and str(props(o).get("device.vendor.id", "")).lower().removeprefix("0x") == DJI_VENDOR}
+    names = [props(o)["node.name"] for o in objs if props(o).get("media.class") == "Audio/Source" and "node.name" in props(o)
+             and (props(o).get("device.id") in maker or "DJI" in props(o)["node.name"])]
+    return min(names, key=lambda n: ("mic" not in n.lower(), n)) if names else None       # a DJI camera can be an input as well
+
+
+def camera_node(objs):
+    """The sound of the camera's own microphone, which the Cam Link takes along with the picture, or None."""
+    return next((props(o)["node.name"] for o in objs if props(o).get("media.class") == "Audio/Source" and "Cam_Link" in props(o).get("node.name", "")), None)
+
+
 def ports(objs, name, direction):
     """Audio port ids of a node in order. direction is "in" or "out"."""
     nid = node_id(objs, name)
@@ -88,6 +118,24 @@ def headphones_in(jack, active):
     """
     phones, speaker = jack.get("analog-output-headphones"), jack.get("analog-output-speaker")
     return "analog-output-headphones" in active and (phones == "yes" or (phones == "unknown" and speaker == "no"))
+
+
+def play(sink):
+    """Starts pw-play for a WAV file that is written to its stdin. Prints "sound began <time>", the moment (monotonic) its first sample is heard: at the
+    start as an estimate, and every second as PipeWire knows it, with what still waits in the buffers. The page moves its line and the picture by this."""
+    p = subprocess.Popen(["stdbuf", "-oL", "pw-play", "-v", "--target", sink, "/dev/stdin"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+    def listen():
+        for line in p.stdout:
+            line = line.decode(errors="replace")
+            if m := re.search(r"stream time: now:(\d+) rate:1/(\d+) ticks:(\d+) delay:(-?\d+) queued:(\d+)", line):
+                now, rate, ticks, delay, queued = map(int, m.groups())
+                waits = (delay + queued) / rate if ticks else FIRST
+                print(f"sound began {now / 1e9 - ticks / rate + waits:.4f}", flush=True)
+            elif "error" in line.lower():
+                print(line.strip(), file=sys.stderr, flush=True)
+    threading.Thread(target=listen, daemon=True).start()
+    return p
 
 
 def laptop_headphones(objs):
@@ -116,6 +164,21 @@ def laptop_inputs(objs):
     return {i for o in objs if props(o).get("media.class") == "Audio/Sink"
             and props(o).get("node.name", "").startswith("alsa_output.pci")
             for i in ports(objs, props(o)["node.name"], "in")}
+
+
+def stopped(text):
+    """Outputs that should run but whose clock stands still, from the text of pw-top: [node id]."""
+    last = text.rsplit("QUANT", 1)[-1]
+    return [int(m[1]) for m in re.finditer(r"^R +(\d+) .*\?\?\? .*alsa_output\.", last, re.M)]
+
+
+def wake():
+    """Starts the clock of the laptop's sound again. Unplugging a USB device that was the clock can leave everything standing still, other programs too
+    (seen on 2026-12-26 with PipeWire 1.0.5). Pausing the output is enough: PipeWire opens it again at once. Returns whether there was something to do."""
+    ids = stopped(subprocess.run(["pw-top", "-b", "-n", "2"], capture_output=True, text=True, timeout=8).stdout)
+    for i in ids:
+        subprocess.run(["pw-cli", "send-command", str(i), "Suspend", "{}"], check=False, timeout=5, stdout=subprocess.DEVNULL)
+    return bool(ids)
 
 
 def testing(objs):

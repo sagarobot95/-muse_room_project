@@ -5,6 +5,19 @@
 *.flac
 *.mp4
 *.mov
+# LUTs are often bought: they stay on the laptop too.
+/luts/*
+!/luts/.gitkeep
+*.cube
+/config/look/*
+!/config/look/.gitkeep
+# Which microphone is used, and how the DJI microphones were matched. Written by the page.
+/config/mics.json
+# Saved tunings of singers and guitars, with a recording of each: private.
+/config/tunes/
+# What the experts learned about the user, and the journal for training: private.
+/memory/*
+!/memory/.gitkeep
 .env
 *.key
 *.pem

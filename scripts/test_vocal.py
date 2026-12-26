@@ -2,7 +2,6 @@
 
 Run with ./muse_room.sh test. The chain disconnects the X8 and the headphones meanwhile, so not during a take.
 """
-import json
 import signal as signal_module
 import subprocess
 import sys
@@ -12,10 +11,11 @@ import wave
 import numpy as np
 
 import pw
+import vocal_chain
 from measure import eq_curve
 
 RATE = 48000
-cfg = json.load(open("/work/config/vocal.json"))
+cfg = vocal_chain.load()
 db = lambda v: 20 * np.log10(max(float(v), 1e-9))
 rms = lambda x: np.sqrt(np.mean(np.square(x)))
 t = lambda s: np.arange(int(s * RATE)) / RATE

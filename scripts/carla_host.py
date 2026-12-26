@@ -39,28 +39,35 @@ def port(objs, node, direction, i):
 
 
 def input_port(objs, jack):
-    """jack is an X8 input (in1 to in6), or epL / epR for the EP-133 over USB."""
+    """jack is an X8 input (in1 to in6), epL / epR for the EP-133 over USB, or dji1 / dji2 for a wireless microphone."""
     if jack in ("epL", "epR"):
         return port(objs, pw.ep133_node(objs), "out", jack == "epR")
+    if jack in ("dji1", "dji2"):
+        return port(objs, pw.dji_node(objs), "out", jack == "dji2")
     if jack not in pw.X8_CHANNEL:
         raise ValueError(f"unknown input {jack!r}")
     return port(objs, pw.x8_node(objs), "out", pw.X8_CHANNEL[jack])
 
 
-def check(name, config, wanted_links):
+def load(config):
+    with open(config) as f:
+        return json.load(f)
+
+
+def check(name, config, wanted_links, load=load):
     """Health check: 0 only when every required connection of the chain is in place."""
     objs = pw.dump()
     have = pw.links(objs)
-    with open(config) as f:
-        cfg = json.load(f)
+    cfg = load(config)
     missing = [d for d, a, b in wanted_links(objs, cfg) if a is None or b is None or (a, b) not in have]
     print("missing: " + ", ".join(missing) if missing else f"{name} chain connected")
     return 1 if missing else 0
 
 
-def run(name, bus, plugins, config, parameters, wanted_links, optional_links=lambda objs, cfg: []):
+def run(name, bus, plugins, config, parameters, wanted_links, optional_links=lambda objs, cfg: [], load=load, also=()):
     """plugins: [(node name, LV2 URI)]. parameters(cfg) -> {node name: {symbol: value}}.
-    wanted_links(objs, cfg) -> [(description, source port, target port)]."""
+    wanted_links(objs, cfg) -> [(description, source port, target port)].
+    load(config) reads the settings, again whenever this file or one in `also` changes."""
     sys.path.insert(0, "/usr/share/carla")
     import carla_backend as cb
 
@@ -99,14 +106,13 @@ def run(name, bus, plugins, config, parameters, wanted_links, optional_links=lam
         host.engine_idle()
         now = time.monotonic()
         try:
-            new_stamp = os.stat(config).st_mtime_ns
+            new_stamp = [os.stat(config).st_mtime_ns] + [os.stat(f).st_mtime_ns if os.path.exists(f) else 0 for f in also]
         except OSError:
             new_stamp = stamp
         if new_stamp != stamp:
             stamp = new_stamp
             try:
-                with open(config) as f:
-                    new = json.load(f)
+                new = load(config)
                 if new["headphones"] not in ("laptop", "off"):
                     raise ValueError('headphones must be "laptop" or "off"')
                 values = {node: {symbols[node][s]: float(v) for s, v in p.items()}
