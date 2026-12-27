@@ -19,6 +19,12 @@
   --led-green: #4FBF7A;
   --led-amber: #F2A93B;
 
+  /* Words on the casing, and the side of a raised panel. Dark mode (studio.css) changes these and the casing, nothing else */
+  --ink: #141517;
+  --ink-soft: #232528;
+  --edge: #8B939B;
+  --edge-key: #7F8790;
+
   /* Borders & Geometry */
   --border-hardware: 1.5px solid var(--stroke-black);
   --radius-module: 4px;
@@ -57,7 +63,7 @@ body {
     linear-gradient(to right, var(--bg-grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--bg-grid-line) 1px, transparent 1px);
   background-size: 20px 20px;
-  color: var(--stroke-black);
+  color: var(--ink);
   display: flex;
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -140,7 +146,7 @@ body {
   font-weight: 800;
   letter-spacing: 0.06em;
   line-height: 1.05;
-  color: var(--stroke-black);
+  color: var(--ink);
   text-transform: uppercase;
 }
 
@@ -332,7 +338,7 @@ body {
 
 .module-badge__secondary {
   background-color: var(--casing-light);
-  color: var(--stroke-black);
+  color: var(--ink);
   font-size: clamp(0.56rem, 0.68vw, 0.68rem);
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -390,7 +396,7 @@ body {
   font-family: var(--font-mono);
   font-size: 0.6rem;
   font-weight: 700;
-  color: var(--stroke-black);
+  color: var(--ink);
   letter-spacing: 0.04em;
   padding-left: 2px;
 }
@@ -607,7 +613,7 @@ body {
   background: transparent;
   border: 1px solid transparent;
   border-radius: 2px;
-  color: var(--stroke-black);
+  color: var(--ink);
   font-family: var(--font-ui);
   font-size: 0.7rem;
   font-weight: 700;
@@ -1011,7 +1017,7 @@ body {
   background: var(--casing-mid);
   border: var(--border-hardware);
   border-radius: 14px 14px 20px 20px;
-  box-shadow: 6px 6px 0px #8B939B, 7.5px 7.5px 0px var(--stroke-black), 4px 6px 0px rgba(20, 21, 23, 0.14);
+  box-shadow: 6px 6px 0px var(--edge), 7.5px 7.5px 0px var(--stroke-black), 4px 6px 0px rgba(20, 21, 23, 0.14);
   padding: 14px 14px 16px;
   position: relative;
   z-index: 2;
@@ -1057,7 +1063,7 @@ body {
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--stroke-black);
+  color: var(--ink);
   line-height: 1;
 }
 
@@ -1066,7 +1072,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--casing-dark);
+  color: var(--ink-soft);
 }
 
 /* Top LED strip & small function keys on mixer */
@@ -1318,7 +1324,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--stroke-black);
+  color: var(--ink);
   text-align: center;
   margin-bottom: 2px;
 }
@@ -1411,7 +1417,7 @@ body {
   font-family: var(--font-mono);
   font-size: 0.54rem;
   font-weight: 700;
-  color: var(--stroke-black);
+  color: var(--ink);
 }
 
 /* ==========================================================================
@@ -1423,7 +1429,7 @@ body {
   background: var(--casing-light);
   border: var(--border-hardware);
   border-radius: 4px;
-  box-shadow: 4px 4px 0px #8B939B, 5.5px 5.5px 0px var(--stroke-black);
+  box-shadow: 4px 4px 0px var(--edge), 5.5px 5.5px 0px var(--stroke-black);
   padding: 7px;
   display: flex;
   flex-direction: column;
@@ -1448,7 +1454,7 @@ body {
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: var(--stroke-black);
+  color: var(--ink);
 }
 
 .beats-mini-bar {
@@ -1557,7 +1563,7 @@ body {
   font-family: var(--font-mono);
   font-size: 0.5rem;
   font-weight: 700;
-  color: var(--stroke-black);
+  color: var(--ink);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1577,7 +1583,7 @@ body {
 
 .beats-pad--light {
   background: #F4F3EF;
-  color: var(--stroke-black);
+  color: var(--ink);
 }
 
 .beats-pad:active,
@@ -1619,8 +1625,8 @@ body {
   background: var(--casing-mid);
   border: var(--border-hardware);
   border-radius: 3px;
-  box-shadow: 3px 3px 0px #7F8790, 3px 4px 0px var(--stroke-black);
-  color: var(--stroke-black);
+  box-shadow: 3px 3px 0px var(--edge-key), 3px 4px 0px var(--stroke-black);
+  color: var(--ink);
   font-family: var(--font-ui);
   font-size: 0.72rem;
   font-weight: 800;
@@ -1668,7 +1674,7 @@ body {
 
 .hw-nav-key--view {
   background: var(--casing-mid);
-  color: var(--stroke-black);
+  color: var(--ink);
   padding: 7px 13px;
   font-size: 0.66rem;
 }
@@ -1701,7 +1707,7 @@ body {
   background: var(--casing-light);
   border: var(--border-hardware);
   border-radius: 6px;
-  box-shadow: 5px 5px 0px #8B939B, 6.5px 6.5px 0px var(--stroke-black);
+  box-shadow: 5px 5px 0px var(--edge), 6.5px 6.5px 0px var(--stroke-black);
   padding: 18px 10px 14px;
   display: flex;
   flex-direction: column;
@@ -1804,7 +1810,7 @@ body {
   background: var(--casing-light);
   border: var(--border-hardware);
   border-radius: 8px;
-  box-shadow: 6px 6px 0px #8B939B, 7.5px 7.5px 0px var(--stroke-black);
+  box-shadow: 6px 6px 0px var(--edge), 7.5px 7.5px 0px var(--stroke-black);
   padding: 18px 18px 16px;
   display: flex;
   flex-direction: column;
@@ -1843,7 +1849,7 @@ body {
 
 .daw-btn {
   background: var(--casing-light);
-  color: var(--stroke-black);
+  color: var(--ink);
   border: 1.5px solid var(--stroke-black);
   border-radius: 3px;
   box-shadow: 0 2px 0 var(--stroke-black);
@@ -1875,7 +1881,7 @@ body {
 
 .daw-btn--binaural.is-active {
   background: var(--casing-light);
-  color: var(--stroke-black);
+  color: var(--ink);
   border-color: var(--accent-orange);
 }
 
@@ -2429,7 +2435,7 @@ body {
   background-color: var(--casing-light);
   border: var(--border-hardware);
   border-radius: 8px;
-  box-shadow: 6px 6px 0px #8B939B, 7.5px 7.5px 0px var(--stroke-black);
+  box-shadow: 6px 6px 0px var(--edge), 7.5px 7.5px 0px var(--stroke-black);
   padding: clamp(10px, 1.8vh, 16px) clamp(12px, 1.4vw, 18px);
   flex: 1 1 auto;
   min-height: 0;
@@ -2692,7 +2698,7 @@ body {
   background: var(--casing-light);
   border: var(--border-hardware);
   border-radius: 6px;
-  box-shadow: 4px 5px 0px #8B939B, 5.5px 6.5px 0px var(--stroke-black);
+  box-shadow: 4px 5px 0px var(--edge), 5.5px 6.5px 0px var(--stroke-black);
   padding: 10px 16px 11px;
   flex: 1;
   min-width: 0;
@@ -2709,7 +2715,7 @@ body {
   background: var(--casing-light);
   border: var(--border-hardware);
   border-radius: 6px;
-  box-shadow: 4px 5px 0px #8B939B, 5.5px 6.5px 0px var(--stroke-black);
+  box-shadow: 4px 5px 0px var(--edge), 5.5px 6.5px 0px var(--stroke-black);
   padding: 10px 16px 10px;
   width: 236px;
   flex-shrink: 0;
@@ -2755,7 +2761,7 @@ body {
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--stroke-black);
+  color: var(--ink);
   white-space: nowrap;
 }
 
@@ -2774,7 +2780,7 @@ body {
   font-size: 0.58rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: var(--casing-dark);
+  color: var(--ink-soft);
   opacity: 0.8;
 }
 
@@ -2834,7 +2840,7 @@ body {
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--stroke-black);
+  color: var(--ink);
   white-space: nowrap;
 }
 
@@ -2842,7 +2848,7 @@ body {
 .view-indicator {
   font-family: var(--font-mono);
   font-size: 0.56rem;
-  color: var(--casing-dark);
+  color: var(--ink-soft);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   opacity: 0.8;
@@ -2858,7 +2864,7 @@ body {
   border: var(--border-hardware);
   border-radius: var(--radius-pill);
   box-shadow: 1px 2px 0px var(--stroke-black);
-  color: var(--stroke-black);
+  color: var(--ink);
   font-family: var(--font-ui);
   font-size: 0.7rem;
   font-weight: 700;
@@ -3038,7 +3044,7 @@ body {
   padding: 8px 10px;
   font-family: var(--font-ui);
   font-size: 0.78rem;
-  color: var(--stroke-black);
+  color: var(--ink);
   outline: none;
   user-select: text;
 }
@@ -3176,7 +3182,7 @@ body {
   font-weight: 700;
   text-transform: uppercase;
   cursor: pointer;
-  color: var(--stroke-black);
+  color: var(--ink);
 }
 
 .segmented button:last-child {
@@ -3320,7 +3326,7 @@ body {
   font-size: 0.54rem;
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--casing-dark);
+  color: var(--ink-soft);
   text-align: center;
 }
 
@@ -3398,7 +3404,7 @@ body {
   font-size: 0.68rem;
   font-weight: 700;
   text-align: center;
-  color: var(--stroke-black);
+  color: var(--ink);
 }
 
 .strip-toggles {

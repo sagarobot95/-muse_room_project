@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Muse Room
+Comment=Home studio: record, mix and film
+Exec="@PROJECT_DIR@/muse_room.sh" app
+Icon=muse-room
+StartupWMClass=muse-room
+StartupNotify=true
+Terminal=false
+Categories=AudioVideo;Audio;Recorder;
+Keywords=studio;record;mix;music;video;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# muse_room control: start | stop | quit | hambe | experts | status | logs | ui | levels | guitar | drums | record | play | test | carla | build
+# muse_room control: start | stop | quit | hambe | experts | status | logs | ui | app | levels | guitar | drums | record | play | test | carla | build
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 export MUSE_UID=$(id -u) MUSE_GID=$(id -g) MUSE_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
@@ -31,6 +31,28 @@ hambe_stop() {
   else python3 "${HAMBE_COLIBRI_DIR:-$HOME/colibri}/c/coli" stop; fi
 }
 
+# Starts what the page needs, unless it runs, and waits until it answers.
+page() {
+  hambe_model
+  experts
+  [ -n "$(docker compose ps -q ui)" ] && [ -n "$(docker compose ps -q hambe)" ] && [ -n "$(docker compose ps -q camera)" ] && [ -n "$(docker compose ps -q remote)" ] \
+    || docker compose up -d --no-build --no-deps ui hambe camera remote
+  for _ in $(seq 60); do curl -sf -m 2 -o /dev/null http://127.0.0.1:8770/api/status/state && return 0; sleep .5; done
+  echo "The studio page does not answer. ./muse_room.sh logs shows why." >&2; return 1
+}
+
+# Chrome without tabs and address bar. Its own folder keeps it apart from the browser: own window, own icon in the dock. Without Chrome: the browser.
+window() {
+  local b
+  for b in google-chrome google-chrome-stable chromium chromium-browser; do
+    command -v "$b" >/dev/null || continue
+    setsid -f "$b" --app=http://127.0.0.1:8770/ --class=muse-room --ozone-platform=x11 --user-data-dir="${XDG_DATA_HOME:-$HOME/.local/share}/muse-room/window" \
+      --no-first-run --no-default-browser-check --disable-sync --window-size=1500,900 >/dev/null 2>&1 </dev/null
+    return 0
+  done
+  xdg-open http://127.0.0.1:8770
+}
+
 ui() { docker compose exec -T ui python3 /work/scripts/ui_client.py "$@"; }     # the control page does the work
 
 case "${1:-}" in
@@ -54,11 +76,11 @@ case "${1:-}" in
   logs)   docker compose logs --tail 50 ;;
   levels) docker compose exec -T audio python3 /work/scripts/levels.py ;;
   ui)     # also without the dock: then only the page runs, for listening and remixing
-    hambe_model
-    experts
-    [ -n "$(docker compose ps -q ui)" ] && [ -n "$(docker compose ps -q hambe)" ] && [ -n "$(docker compose ps -q camera)" ] && [ -n "$(docker compose ps -q remote)" ] \
-      || { docker compose up -d --no-build --no-deps ui hambe camera remote; sleep 3; }
+    page
     xdg-open http://127.0.0.1:8770 ;;      # the legacy page is on http://127.0.0.1:8770/legacy
+  app)    # the same page in a window of its own, with its own icon. Menu entry: app/install.sh
+    page
+    window ;;
   guitar) ui guitar "${2:-}" ;;                     # acoustic | marshall | both
   drums)  ui drums "${2:-}" ;;                      # on | off | up | down
   record) ui record "${2:-}" ;;                     # record [name] | record stop
@@ -74,5 +96,5 @@ case "${1:-}" in
       -e DISPLAY -e XAUTHORITY=/run/xauth -e QT_X11_NO_MITSHM=1 \
       -v /tmp/.X11-unix:/tmp/.X11-unix:ro -v "${XAUTHORITY:-$HOME/.Xauthority}:/run/xauth:ro" \
       --name muse-room-carla audio carla ;;
-  *) echo "usage: $0 start|stop|quit|hambe|experts|status|logs|ui|levels|guitar|drums|record|play|test|carla|build" >&2; exit 2 ;;
+  *) echo "usage: $0 start|stop|quit|hambe|experts|status|logs|ui|app|levels|guitar|drums|record|play|test|carla|build" >&2; exit 2 ;;
 esac

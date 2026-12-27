@@ -1,4 +1,51 @@
-.muse-off { color: #95a5a6; }
-.muse-page { color: #f39c12; }
-.muse-on { color: #2ecc71; }
-.muse-recording { color: #e74c3c; font-weight: bold; }
+/* The look of the studio page (ui_v2/styles.css): light casing, orange plates, dark display, black lines and hard shadows. */
+.muse-top { spacing: 6px; }
+.muse-top-text { font-weight: bold; }
+.muse-top-text.muse-recording { color: #ff6a47; }
+.muse-lamp { width: 8px; height: 8px; border-radius: 5px; border: 1px solid #141517; background-color: #777f88; }
+.muse-lamp.muse-page, .muse-lamp.muse-idle { background-color: #F2A93B; }
+.muse-lamp.muse-on { background-color: #4FBF7A; box-shadow: 0 0 5px 1px rgba(79, 191, 122, 0.8); }
+.muse-lamp.muse-recording, .muse-lamp.muse-saving { background-color: #EB4D28; box-shadow: 0 0 6px 2px rgba(235, 77, 40, 0.8); }
+
+.muse-menu { background-color: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; }
+.muse-board { width: 452px; background-color: #EAE8E3; border: 2px solid #141517; border-radius: 8px; padding: 14px; spacing: 11px; box-shadow: 5px 5px 0 0 #141517; color: #141517; font-family: 'Inter', sans-serif; }
+.muse-desktop { margin: 0 6px 6px 0; }
+
+.muse-head { spacing: 10px; }
+.muse-plate { border: 2px solid #141517; border-radius: 4px; box-shadow: 2px 3px 0 0 #141517; background-color: #F4F4F2; }
+.muse-plate-orange { min-width: 122px; background-color: #EB4D28; color: #F4F4F2; font-weight: 900; font-size: 18px; padding: 4px 14px; }
+.muse-plate-words { color: #141517; font-weight: 800; font-size: 11px; padding: 4px 12px; }
+
+.muse-screen { background-color: #121315; border: 2px solid #141517; border-radius: 6px; padding: 9px 12px; spacing: 3px; font-family: 'Space Mono', monospace; }
+.muse-screen-line { spacing: 9px; }
+.muse-screen-text { color: #F4F4F2; font-weight: bold; font-size: 15px; }
+.muse-screen-clock { color: #EB4D28; font-weight: bold; font-size: 15px; }
+.muse-screen-foot { color: #B4B8BB; font-size: 10px; }
+
+.muse-row { spacing: 9px; }
+.muse-tile { width: 102px; background-color: #C2C7CC; border: 2px solid #141517; border-radius: 4px; box-shadow: 2px 2px 0 0 #141517; }
+.muse-tile-art { height: 62px; padding: 7px 0 3px 0; }
+.muse-tile-name { font-weight: 800; font-size: 10px; color: #141517; padding: 0 7px 4px 7px; }
+.muse-tile-strip { background-color: #232528; border-radius: 0 0 2px 2px; padding: 4px 6px; spacing: 5px; }
+.muse-tile-text { font-family: 'Space Mono', monospace; font-size: 9px; color: #F4F4F2; }
+.muse-tile-off .muse-tile-text { color: #A6AAAD; }
+
+.muse-keys { spacing: 8px; }
+.muse-key { background-color: #C2C7CC; color: #141517; border: 2px solid #141517; border-radius: 4px; box-shadow: 2px 3px 0 0 #141517; padding: 6px 11px; font-weight: 800; font-size: 10px; }
+.muse-key:hover, .muse-key:focus { background-color: #F4F4F2; }
+.muse-key:active { box-shadow: 0 0 0 0 #141517; }
+.muse-key:insensitive { color: #8E969E; }
+.muse-key-orange { background-color: #EB4D28; color: #F4F4F2; }
+.muse-key-orange:hover, .muse-key-orange:focus { background-color: #D6411E; }
+.muse-note { font-size: 10px; font-weight: 600; color: #4b5157; }
+
+/* Dark mode of the page */
+.muse-dark { background-color: #343A40; border-color: #0B0C0D; color: #F0EEE9; box-shadow: 5px 5px 0 0 #0B0C0D; }
+.muse-dark .muse-plate { background-color: #454C54; border-color: #0B0C0D; box-shadow: 2px 3px 0 0 #0B0C0D; }
+.muse-dark .muse-plate-words, .muse-dark .muse-tile-name { color: #F0EEE9; }
+.muse-dark .muse-tile { background-color: #59616A; border-color: #0B0C0D; box-shadow: 2px 2px 0 0 #0B0C0D; }
+.muse-dark .muse-key { background-color: #454C54; color: #F0EEE9; border-color: #0B0C0D; box-shadow: 2px 3px 0 0 #0B0C0D; }
+.muse-dark .muse-key:hover, .muse-dark .muse-key:focus { background-color: #59616A; }
+.muse-dark .muse-key-orange { background-color: #EB4D28; }
+.muse-dark .muse-key-orange:hover, .muse-dark .muse-key-orange:focus { background-color: #D6411E; }
+.muse-dark .muse-note { color: #C6CCD2; }

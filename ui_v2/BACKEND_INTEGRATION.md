@@ -407,3 +407,11 @@ Work in small, independently testable PRs/commits:
 | Pair | `POST /api/remote/pair` `{ on }` | Open for 2 minutes. The old remote is forgotten. |
 | Name of the next take | `POST /api/remote/name` `{ name }` | The page sends it, REC on the remote uses it. |
 | For `remote.py` only | `POST /api/remote/button` `{ button, down }`, `POST /api/remote/status` | |
+
+## Status for the widget, light and dark (`theme.js`, `scripts/routes/status_api.py`)
+| What | Request | Notes |
+|---|---|---|
+| Status in short words | `GET /api/status/state` | `{ look: page\|on\|recording\|saving, text, seconds, marks, foot, dark, tiles: [{ id, name, text, lamp: on\|idle\|off, art }] }`. Read by the desktop widget every 3 s. |
+| Light or dark | `GET /api/status/theme`, `POST /api/status/theme` `{ dark }` | Kept in `config/look/page.json`. The page also keeps a copy in the browser. |
+
+Dark mode is `<html data-theme="dark">`. Colours: words on the casing use `--ink` and `--ink-soft`, never `--stroke-black` (that is for lines and black plates); the raised side of a panel is `--edge`.

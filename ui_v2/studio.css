@@ -13,7 +13,7 @@ a.daw-btn, a.hw-btn { text-decoration: none; display: inline-flex; align-items: 
 /* Window 1 */
 .hb-flow.is-on { background: rgba(235, 77, 40, 0.35); }
 .hb-rotary { cursor: help; }
-.hw-ctx-info { font-family: var(--font-mono); font-size: 0.52rem; padding: 6px 10px 7px; color: var(--casing-dark); }
+.hw-ctx-info { font-family: var(--font-mono); font-size: 0.52rem; padding: 6px 10px 7px; color: var(--ink-soft); }
 
 .hw-ctx-item:disabled { background: none; border-color: transparent; }
 /* The amp keeps its place. The wireless microphones stand around the head of its guitar, measured on the picture of the amp. */
@@ -55,7 +55,7 @@ a.daw-btn, a.hw-btn { text-decoration: none; display: inline-flex; align-items: 
 .filter-rack-housing { padding: 8px 14px 10px; justify-content: flex-start; gap: 7px; }
 
 .rack-tabs { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; padding: 0 8px; }
-.rack-tab { background: transparent; border: 1.5px solid transparent; border-radius: 3px; padding: 3px 8px; font-family: var(--font-mono); font-size: 0.6rem; font-weight: 700; color: var(--casing-dark); cursor: pointer; }
+.rack-tab { background: transparent; border: 1.5px solid transparent; border-radius: 3px; padding: 3px 8px; font-family: var(--font-mono); font-size: 0.6rem; font-weight: 700; color: var(--ink-soft); cursor: pointer; }
 .rack-tab:hover { background: var(--casing-mid); }
 .rack-tab[aria-selected="true"] { background: var(--casing-dark); color: #FFFFFF; }
 .rack-tab.has-look::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-orange); margin-right: 5px; vertical-align: 1px; }
@@ -84,7 +84,7 @@ a.daw-btn, a.hw-btn { text-decoration: none; display: inline-flex; align-items: 
 .light-group { width: 108px; display: flex; flex-direction: column; gap: 5px; transition: opacity 0.2s ease; }
 .light-group + .light-group { border-left: 1.5px solid var(--casing-mid); padding-left: 14px; width: 122px; }
 .light-group.is-gone { opacity: 0.5; }
-.light-power { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; background: transparent; border: 0; border-radius: 3px; padding: 2px; cursor: pointer; font-family: var(--font-ui); font-size: 0.56rem; font-weight: 800; letter-spacing: 0.04em; color: var(--stroke-black); white-space: nowrap; }
+.light-power { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; background: transparent; border: 0; border-radius: 3px; padding: 2px; cursor: pointer; font-family: var(--font-ui); font-size: 0.56rem; font-weight: 800; letter-spacing: 0.04em; color: var(--ink); white-space: nowrap; }
 .light-power:hover { background: var(--casing-mid); }
 .light-power span { overflow: hidden; text-overflow: ellipsis; }
 .light-power i { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--stroke-black); background: #777F88; }
@@ -451,7 +451,7 @@ button.lane-name { background: none; border: 0; padding: 0; text-align: left; cu
   background: var(--casing-light);
   border: var(--border-hardware);
   border-radius: 6px;
-  box-shadow: 5px 5px 0px #8B939B, 6.5px 6.5px 0px var(--stroke-black);
+  box-shadow: 5px 5px 0px var(--edge), 6.5px 6.5px 0px var(--stroke-black);
   padding: 18px 12px 16px;
   display: flex;
   flex-direction: column;
@@ -464,7 +464,7 @@ button.lane-name { background: none; border: 0; padding: 0; text-align: left; cu
   font-size: 0.56rem;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: var(--casing-dark);
+  color: var(--ink-soft);
   text-transform: uppercase;
 }
 .talk-mode__switch {
@@ -500,7 +500,7 @@ button.lane-name { background: none; border: 0; padding: 0; text-align: left; cu
   font-weight: 800;
   line-height: 1.08;
   letter-spacing: 0.06em;
-  color: var(--stroke-black);
+  color: var(--ink);
   text-transform: uppercase;
 }
 .talk-mode__switch.is-active {
@@ -534,14 +534,14 @@ button.lane-name { background: none; border: 0; padding: 0; text-align: left; cu
   font-size: 0.48rem;
   line-height: 1.35;
   letter-spacing: 0.05em;
-  color: var(--casing-dark);
+  color: var(--ink-soft);
   opacity: 0.8;
   text-transform: uppercase;
 }
 
 /* Record view: the column beside the recorder, and the reminder to clap */
 .record-side { display: flex; flex-direction: column; align-items: center; gap: 20px; flex-shrink: 0; }
-.clap-module { width: 146px; box-sizing: border-box; padding: 12px 10px; text-align: center; background: var(--casing-light); border: var(--border-hardware); border-radius: 6px; box-shadow: 5px 5px 0 #8B939B, 6.5px 6.5px 0 var(--stroke-black); color: var(--stroke-black); }
+.clap-module { width: 146px; box-sizing: border-box; padding: 12px 10px; text-align: center; background: var(--casing-light); border: var(--border-hardware); border-radius: 6px; box-shadow: 5px 5px 0 var(--edge), 6.5px 6.5px 0 var(--stroke-black); color: var(--ink); }
 .clap__title { font-family: var(--font-ui); font-size: 0.82rem; font-weight: 800; letter-spacing: 0.06em; }
 .clap__sub { margin-top: 5px; font-family: var(--font-mono); font-size: 0.54rem; line-height: 1.4; }
 .clap-module.is-now { background: var(--accent-orange); color: #FFFFFF; animation: clap-now 0.85s ease-in-out infinite; }
@@ -551,7 +551,7 @@ button.lane-name { background: none; border: 0; padding: 0; text-align: left; cu
 .export-again { color: var(--accent-orange); font-weight: 700; }
 
 /* The question before a take is deleted */
-.delete-box { width: min(420px, calc(100vw - 32px)); margin: auto; padding: 18px 20px; border: 1.5px solid var(--stroke-black); border-radius: 6px; background: #E4E7EA; color: var(--stroke-black); font-family: var(--font-ui); }
+.delete-box { width: min(420px, calc(100vw - 32px)); margin: auto; padding: 18px 20px; border: 1.5px solid var(--stroke-black); border-radius: 6px; background: #E4E7EA; color: var(--ink); font-family: var(--font-ui); }
 .delete-box::backdrop { background: rgba(20, 21, 23, 0.55); }
 .delete-box h2 { margin: 0 0 10px; font-size: 0.95rem; letter-spacing: 0.04em; }
 .delete-box p { margin: 0 0 10px; font-size: 0.8rem; line-height: 1.5; }
@@ -559,3 +559,39 @@ button.lane-name { background: none; border: 0; padding: 0; text-align: left; cu
 .delete-box .delete-box__which { font-family: var(--font-mono); font-weight: 700; overflow-wrap: anywhere; }
 .delete-box__keys { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
 #drawer-body > .drawer-card { margin: 0; }          /* the drawer has gaps of its own */
+
+/* ==========================================================================
+   Dark mode: the same hardware in a dark casing. Switched by theme.js.
+   ========================================================================== */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #212529;
+  --bg-grid-line: #2A2F34;
+  --casing-light: #343A40;
+  --casing-mid: #454C54;
+  --casing-dark: #1D2023;
+  --stroke-black: #0B0C0D;
+  --ink: #F0EEE9;
+  --ink-soft: #C6CCD2;
+  --edge: #16191C;
+  --edge-key: #23282D;
+}
+#nav-dark { padding: 7px 13px; font-size: 0.66rem; }
+[data-theme="dark"] .curtain-splash__kicker, [data-theme="dark"] .curtain-splash__hint { color: #A7AEB6; }
+[data-theme="dark"] .chat-sidebar__input, [data-theme="dark"] .drawer-card, [data-theme="dark"] .stem-row, [data-theme="dark"] .tune-pick { background: #262A2F; color: var(--ink); }
+[data-theme="dark"] .delete-box { background: #2C3136; }
+[data-theme="dark"] .strip-section, [data-theme="dark"] .hw-ctx-sep { background: #2A2F34; }
+[data-theme="dark"] .call-switch { background: var(--casing-light); }
+[data-theme="dark"] .call-switch button { color: var(--ink); }
+[data-theme="dark"] .filter-switch__note { color: #B4BBC3; }
+[data-theme="dark"] .filter-switch.is-active { background: linear-gradient(to bottom, #59616A 0%, #59616A 36%, #434A52 36%, #434A52 100%); }
+[data-theme="dark"] .talk-mode__switch { background: linear-gradient(to bottom, #59616A 0%, #59616A 28%, var(--casing-mid) 28%, var(--casing-mid) 100%); }
+[data-theme="dark"] .talk-mode__switch.is-active { background: linear-gradient(to bottom, #7A838C 0%, #7A838C 28%, #59616A 28%, #59616A 100%); }
+[data-theme="dark"] .setting-row code.is-ok { background: #1F5136; color: #D9F5E5; }
+[data-theme="dark"] .setting-row code.is-missing { background: #5A3227; color: #FBE0D8; }
+[data-theme="dark"] .tune-error { color: #FF9C80; }
+[data-theme="dark"] .screw { background: #6B737B; }
+[data-theme="dark"] .screw::after { background: #23272B; }
+[data-theme="dark"] .light-slider--bright { --track: linear-gradient(to top, var(--accent-orange) var(--level, 0%), #59616A var(--level, 0%)); }
+/* dark gear on a dark mat: a thin light line around it */
+[data-theme="dark"] .instrument-node .gear-img, [data-theme="dark"] .patch-cable img { filter: drop-shadow(0 0 0.8px rgba(240, 238, 233, 0.75)) drop-shadow(0 0 0.8px rgba(240, 238, 233, 0.45)); }

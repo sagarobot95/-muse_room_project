@@ -168,6 +168,24 @@ with tempfile.TemporaryDirectory() as folder:
     check("nothing else can be reached", all(ask("/v2/" + p, raw=True)[0] == 404 for p in ("../scripts/ui_server.py", "..%2fscripts/ui.html", "%2e%2e/config/guitar.json", "/etc/passwd", "BACKEND_INTEGRATION.md", "assets", "assets/../../config/guitar.json", "../ui_v2/app.js")))
     check("other hosts, websites and forms are refused", ask("/v2/", host="evil.example", raw=True)[0] == 403 and ask("/api/light/state", Origin="http://evil.example")[0] == 403 and ask("/api/sound/stop", {}, kind="text/plain")[0] == 403)
     check("unknown addresses", ask("/api/sound/nothing")[0] == 404 and ask("/api/sound/nothing", {})[0] == 404 and ask("/api/light/fan", {"on": True})[0] == 404)
+    from routes import status_api
+    status_api.PAGE = folder + "/page.json"
+    check("light first, then dark for the page and the widget", ask("/api/status/theme") == (200, {"dark": False}) and ask("/api/status/theme", {"dark": True}) == (200, {"dark": True})
+          and ask("/api/status/state")[1]["dark"] is True and ask("/api/status/theme", {"dark": "yes"})[0] == 400 and ask("/api/status/theme")[1]["dark"] is True)
+    s = ask("/api/status/state")[1]
+    now = {t["id"]: (t["text"], t["lamp"]) for t in s["tiles"]}
+    check("the widget: eight tiles, nothing is connected", list(now) == ["voice", "electric", "acoustic", "beats", "mixer", "camera", "remote", "light"] and now["mixer"] == ("NOT CONNECTED", "off")
+          and now["electric"] == ("NO X8", "off") and now["light"] == ("NO HUB", "off") and now["remote"] == ("NOT RUNNING", "off") and s["look"] == "page" and "1 TAKE //" in s["foot"])
+    ready = SimpleNamespace(state=app.meters.state, mono=False, info={"x8": True, "ep133": True, "dji": 0})
+    old, app.meters = app.meters, ready
+    s = ask("/api/status/state")[1]
+    now = {t["id"]: (t["text"], t["lamp"]) for t in s["tiles"]}
+    check("the widget: the studio is ready", s["look"] == "on" and now["mixer"] == ("READY", "on") and all(now[p][1] != "off" for p in ("electric", "acoustic", "beats")))
+    ask("/api/sound/mics", {"voice": "dji2"})
+    now = {t["id"]: (t["text"], t["lamp"], t["art"]) for t in ask("/api/status/state")[1]["tiles"]}
+    ready.info["dji"] = 2
+    check("the widget: a wireless microphone that is missing, then there", now["voice"] == ("NO DJI 2", "off", "wireless") and ask("/api/status/state")[1]["tiles"][0]["text"] == "DJI 2")
+    app.meters = old
     copy = f"{name}-mix1"
     shutil.copytree(f"{app.TAKES}/{name}", f"{app.TAKES}/{copy}")
     os.makedirs(folder + "/elsewhere")

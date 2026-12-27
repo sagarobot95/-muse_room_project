@@ -33,6 +33,7 @@ The studio starts when the dock is connected and stops when it is unplugged, whi
 | `./muse_room.sh quit` | Like `stop`, also when the dock started it (what the widget's Quit does) |
 | `./muse_room.sh hambe on\|off` | Load or unload Hambe's language model (about 17 GB of RAM, 10 GB of GPU memory) |
 | `./muse_room.sh status` / `logs` | See whether it is healthy, and recent messages |
+| `./muse_room.sh app` | Open the studio page as an app, in a window of its own (also in the start menu) |
 | `./muse_room.sh ui` | Open the studio page with its six windows (setup, film and light, record, mixing, spatial, export), http://127.0.0.1:8770. The legacy page is on http://127.0.0.1:8770/legacy. Without the dock only the pages run |
 | `./muse_room.sh levels` | Show the level of every X8 input for 10 seconds |
 | `./muse_room.sh guitar acoustic\|marshall\|both` | Choose which guitars are in the mix; the other is muted |
@@ -45,11 +46,22 @@ The studio starts when the dock is connected and stops when it is unplugged, whi
 
 Turn off auto-start: `systemctl --user disable --now muse-room.service muse-room-login.service`
 
-## Top bar widget
+## Desktop app
+**Muse Room** in the start menu opens the studio page in a window of its own, with its own icon, and starts what it needs first. It is the same page as in the browser,
+shown by Chrome or Chromium without tabs (without either, your browser opens). `setup.sh` installs it; by itself: `./app/install.sh`, remove with `--remove`.
+Right-click its icon to pin it to the dock.
 
-A microphone in the GNOME top bar: grey = off, orange = control page only, green = studio running, red with a clock = recording. Its menu opens the control
-page, loads or unloads Hambe's model, and quits the studio (during a take: second click, the take is saved first). `setup.sh` installs it; by itself:
-`./widget/install.sh`, remove with `--remove`. After installing press Alt+F2, type `r`, Enter (Wayland: log out and in). Made for GNOME 46.
+**DARK MODE / LIGHT MODE**, next to MENU, changes the page. The studio remembers it, so the app, the browser and the widget look the same.
+
+## Widget
+The Muse Room logo in the GNOME top bar has a lamp: grey = off, orange = listening only, green = studio running, red with a clock = recording. A click opens the status panel:
+voice, electric, acoustic, beats, mixer, camera, remote and key light, each with a green (ready), orange (muted, asleep or off) or grey (not connected) lamp. Its keys open the app,
+load or unload Hambe's model, and quit the studio (during a take: second click, the take is saved first).
+
+The same panel lies on the desktop as a card, under your windows. DESKTOP CARD moves it to the next corner, or switches it off.
+
+`setup.sh` installs it; by itself: `./widget/install.sh`, remove with `--remove`. It appears after you log out and in. Made for GNOME 46.
+(On X11 with a display scale such as 150 %, do not reload the desktop with Alt+F2, `r`: GNOME can then show everything twice as big. Setting the scale to 100 % and back in Settings > Displays repairs that.)
 
 ## Talk to Hambe about the mix
 
@@ -124,7 +136,7 @@ Test: `docker compose exec -T camera python3 /work/scripts/test_camera.py --live
 |---|---|
 | `PROGRESS.md` | Decisions, verified facts, wiring, open questions, log |
 | `compose.yaml`, `docker/` | Containers |
-| `widget/` | Top bar widget |
+| `app/`, `widget/` | Start menu entry of the app; top bar and desktop widget |
 | `.env` | Settings of this laptop, from `.env.example`. Not in git |
 | `luts/` | Your LUTs. Not in git |
 | `config/` | Sound settings. Edits to `vocal.json` and `guitar.json` apply live |
