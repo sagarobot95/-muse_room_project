@@ -93,7 +93,7 @@
     'sound/pause': () => { const p = S.player; if (p) { p.at = where(); p.playing = false; } },
     'sound/seek': (b) => { const p = S.player || refuse('Choose a take first.'); p.at = b.at; p.since = now(); },
     'sound/stop_play': () => { S.player = null; },
-    'sound/delete': (b) => { S.takes = S.takes.filter((t) => t.name !== b.name); },
+    'sound/delete': (b) => { if (S.player && S.player.name === b.name) S.player = null; S.takes = S.takes.filter((t) => t.name !== b.name); },
     'sound/remix/set': (b) => { const r = (S.player && S.player.remix) || refuse('The remix is not ready yet.'); r.settings = b.reset ? START() : MUSE.merge(r.settings, b.settings);
       const L = S.player.length, out = [];              // as edit.py: sorted, joined, inside the take
       for (const [x, y] of r.settings.edit.cuts.map(([x, y]) => [Math.max(0, x), Math.min(L, y)]).filter(([x, y]) => y - x >= 0.05).sort((x, y) => x[0] - y[0])) {

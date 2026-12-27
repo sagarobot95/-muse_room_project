@@ -826,6 +826,20 @@
   </div>
 
   <!-- Compact Hardware-Styled Right-Click Context Menu (Mute / Solo / Arm) -->
+  <div class="hw-ctx-menu" id="take-menu" role="menu" aria-hidden="true">
+    <div class="hw-ctx-menu__head" id="take-menu-head"></div>
+    <button class="hw-ctx-item" id="take-menu-delete" role="menuitem" type="button">Delete this take… (DEL)</button>
+  </div>
+  <dialog class="delete-box" id="delete-box" aria-labelledby="delete-title" aria-describedby="delete-which delete-what delete-mixes">
+    <h2 id="delete-title">DELETE THIS TAKE?</h2>
+    <p class="delete-box__which" id="delete-which"></p>
+    <p id="delete-what"></p>
+    <p id="delete-mixes"></p>
+    <div class="delete-box__keys">
+      <button class="hw-btn" id="delete-no" type="button">KEEP IT</button>
+      <button class="hw-btn hw-btn--orange" id="delete-yes" type="button">DELETE FOR GOOD</button>
+    </div>
+  </dialog>
   <div class="hw-ctx-menu" id="hw-ctx-menu" role="menu" aria-hidden="true">
     <div class="hw-ctx-menu__head" id="ctx-head">VOCAL · CH 3</div>
     <button class="hw-ctx-item" id="ctx-main" role="menuitem">Use as the main voice</button>

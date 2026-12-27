@@ -325,10 +325,31 @@
         b.append(el('span', 'take-row-btn__title', t.title), el('span', 'take-row-btn__meta', `${short(t.seconds)} — ${t.when}${t.in3d ? ' · 3D' : ''}`));
         if (t.problems.length) { b.append(el('span', 'take-row-btn__problem', '! ' + t.problems[0])); b.title = t.problems.join('\n'); }
         if (t.name === now) b.setAttribute('aria-current', 'true');
+        b.dataset.take = t.name;
         box.append(b);
       }
       box.scrollTop = at;
     }));
+  }
+  /** Asks once more, then removes a take from this laptop for good. Two takes often have the same title, so it says which one it is. */
+  function askDelete(t) {
+    if (!t) return toast('Choose a take first.');
+    if (recording()) return toast('Stop the recording first.');
+    const box = $('delete-box'), mixes = S().takes.filter((x) => x.name.startsWith(t.name + '-mix')).length;
+    const size = t.bytes >= 1e9 ? (t.bytes / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(t.bytes / 1e6)) + ' MB';
+    text($('delete-which'), `${t.title} — ${short(t.seconds)} — ${t.when}`);
+    text($('delete-what'), `${t.video ? 'Its sound, its video' : 'Its sound'} and its exported copies in the studio (${size}) are removed from this laptop. This cannot be undone. Files in your Downloads folder stay.`);
+    text($('delete-mixes'), mixes ? `${mixes === 1 ? 'The mix' : `The ${mixes} mixes`} you saved from this take will stay and can be played and exported, but not mixed again.` : '');
+    $('delete-yes').onclick = () => {
+      box.close();
+      act(async () => {
+        await sound.remove(t.name);
+        if (view.take === t.name) view.take = null;
+        draw();
+      }, `Deleted: ${t.title}, ${t.when}`);
+    };
+    box.showModal();
+    $('delete-no').focus();
   }
   /** The text over an empty stage, or '' when there is something to work on. */
   function note() {
@@ -1080,7 +1101,7 @@
       }
     } else if (view.drawer === 'help') {
       once('drawer', ['help', view.flow], () => {
-        const grid = el('div', 'drawer-grid-2'), keys = [['Mute electric, acoustic, beats', '2 3 4'], ['Record or stop', 'R'], ['Play or pause', 'SPACE'], ['Mark this moment of the take', 'M'], ['Film window', 'F'], ['Stop, back to the start', 'S']];
+        const grid = el('div', 'drawer-grid-2'), keys = [['Mute electric, acoustic, beats', '2 3 4'], ['Record or stop', 'R'], ['Play or pause', 'SPACE'], ['Mark this moment of the take', 'M'], ['Film window', 'F'], ['Delete the chosen take, in the export window', 'DEL'], ['Stop, back to the start', 'S']];
         grid.append(card('Recording', el('p', 'drawer-text', 'Press REC in the record window: sound and, while the camera is on, picture. TALK MODE takes the reverb off your voice, also in the middle of a take. MARK remembers a moment: the mark appears above the tracks in the mixing window. Muting an instrument only takes it out of the mix; its own track is still recorded.'),
           button('hw-btn' + (view.flow ? ' hw-btn--orange' : ''), view.flow ? 'HIDE SIGNAL FLOW' : 'SHOW SIGNAL FLOW', () => { view.flow = !view.flow; show('recording'); })), card('Keys', ...keys.map(([a, b]) => row(a, el('code', '', b)))));
         const calls = card('Calls and streams', el('p', 'drawer-text', 'Press CALL in the record window, then choose "Muse Room" as the microphone and as the camera in Zoom, Meet, OBS or any other app. VOICE ONLY sends your clean voice, FULL MIX everything. What you mute here is not heard there.'),
@@ -1276,6 +1297,31 @@
     });
     document.addEventListener('click', (e) => { if (!menu.contains(e.target)) closeMenu(); });
 
+    // Right click on a take in the export window
+    const takeMenu = $('take-menu'), takes = $('export-takes-list');
+    let aimed = null;
+    const closeTakeMenu = () => { takeMenu.classList.remove('is-open'); takeMenu.setAttribute('aria-hidden', 'true'); };
+    const takeOf = (e) => { const b = e && e.closest('#export-takes-list [data-take]'); return b ? S().takes.find((t) => t.name === b.dataset.take) : null; };
+    takes.addEventListener('contextmenu', (e) => {
+      aimed = takeOf(e.target);
+      if (!aimed) return;
+      e.preventDefault();
+      closeMenu();
+      const at = e.target.closest('[data-take]').getBoundingClientRect(), mouse = e.clientX || e.clientY;       // the menu key has no place
+      text($('take-menu-head'), `${aimed.title} · ${aimed.when}`);
+      takeMenu.classList.add('is-open');
+      takeMenu.setAttribute('aria-hidden', 'false');
+      takeMenu.style.left = Math.min(mouse ? e.clientX : at.left + 20, innerWidth - takeMenu.offsetWidth - 8) + 'px';
+      takeMenu.style.top = Math.min(mouse ? e.clientY : at.bottom, innerHeight - takeMenu.offsetHeight - 8) + 'px';
+      $('take-menu-delete').focus();
+    });
+    on('take-menu-delete', () => { closeTakeMenu(); askDelete(aimed); });
+    on('delete-no', () => $('delete-box').close());
+    document.addEventListener('click', (e) => { if (!takeMenu.contains(e.target)) closeTakeMenu(); });
+    document.addEventListener('contextmenu', (e) => { if (!e.target.closest('#export-takes-list [data-take]')) closeTakeMenu(); });
+    takes.addEventListener('scroll', closeTakeMenu);
+    const deleteKey = () => { closeTakeMenu(); askDelete(takeOf(document.activeElement) || chosen()); };
+
     // The mixer
     on('btn-rec', toggleRecord);
     on('btn-stop', stop);
@@ -1388,11 +1434,12 @@
     addEventListener('resize', draw);
     addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS.includes(v) && v !== view.active) show(v); });
     addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { closeMenu(); closeDrawer(); view.from = view.to = null; draw(); if (document.activeElement) document.activeElement.blur(); return; }
+      if ($('delete-box').open) return;                       // R must not record behind the question
+      if (e.key === 'Escape') { closeMenu(); closeTakeMenu(); closeDrawer(); view.from = view.to = null; draw(); if (document.activeElement) document.activeElement.blur(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return;           // Ctrl+R reloads the page, it must not record
       const at = document.activeElement;
       if (at && (at.matches('input, select, textarea') || (e.key === ' ' && at.matches('button, a, [role=button], [role=slider]')))) return;
-      const key = { 1: () => mute('vocal'), 2: () => mute('electric'), 3: () => mute('acoustic'), 4: () => mute('beats'), f: () => show(view.active === 'film' ? 'recording' : 'film'), r: toggleRecord, s: stop, m: mark, ' ': play, delete: view.trim && remix() && view.active === 'mixing' && chosenPart() ? removePart : null }[e.key.toLowerCase()];
+      const key = { 1: () => mute('vocal'), 2: () => mute('electric'), 3: () => mute('acoustic'), 4: () => mute('beats'), f: () => show(view.active === 'film' ? 'recording' : 'film'), r: toggleRecord, s: stop, m: mark, ' ': play, delete: view.trim && remix() && view.active === 'mixing' && chosenPart() ? removePart : view.active === 'export' && !view.drawer ? deleteKey : null }[e.key.toLowerCase()];
       if (key) { e.preventDefault(); key(); }
     });
   }

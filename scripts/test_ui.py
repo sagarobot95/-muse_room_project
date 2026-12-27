@@ -168,5 +168,22 @@ with tempfile.TemporaryDirectory() as folder:
     check("nothing else can be reached", all(ask("/v2/" + p, raw=True)[0] == 404 for p in ("../scripts/ui_server.py", "..%2fscripts/ui.html", "%2e%2e/config/guitar.json", "/etc/passwd", "BACKEND_INTEGRATION.md", "assets", "assets/../../config/guitar.json", "../ui_v2/app.js")))
     check("other hosts, websites and forms are refused", ask("/v2/", host="evil.example", raw=True)[0] == 403 and ask("/api/light/state", Origin="http://evil.example")[0] == 403 and ask("/api/sound/stop", {}, kind="text/plain")[0] == 403)
     check("unknown addresses", ask("/api/sound/nothing")[0] == 404 and ask("/api/sound/nothing", {})[0] == 404 and ask("/api/light/fan", {"on": True})[0] == 404)
+    copy = f"{name}-mix1"
+    shutil.copytree(f"{app.TAKES}/{name}", f"{app.TAKES}/{copy}")
+    os.makedirs(folder + "/elsewhere")
+    os.symlink(folder + "/elsewhere", f"{app.TAKES}/2026-01-02_030406_link")
+    gone = lambda n: ask("/api/sound/delete", {"name": n})
+    check("only takes can be deleted", all(gone(n)[0] == 409 for n in ("", "..", "../takes", ".", name + "/../" + copy, "2026-01-02_030406_link", "2026-01-02_030405_other")) and os.path.isdir(folder + "/elsewhere"))
+    app.takes.share_lock.acquire()
+    app.takes.sharing = name
+    r = gone(name)
+    check("not while a file of it is made", r[0] == 409 and "being made" in r[1]["error"] and os.path.exists(f"{app.TAKES}/{name}/mix.wav"))
+    app.takes.sharing = "another"
+    app.takes.player = {"name": name, "process": None, "at": 0.0, "length": 2.0, "since": 0}
+    r = gone(name)
+    check("a deleted take is gone from the disk, the list and the player, its mix stays", r[0] == 200 and not os.path.exists(f"{app.TAKES}/{name}") and [t["name"] for t in r[1]["takes"] if "link" not in t["name"]] == [copy]
+          and r[1]["player"] is None and os.path.exists(f"{app.TAKES}/{copy}/mix.wav"))
+    app.takes.share_lock.release()
+    check("deleting leaves the export free for others", gone(copy)[0] == 200 and app.takes.share_lock.acquire(blocking=False) and not app.takes.share_lock.release())
 print(f"{sum(results)} of {len(results)} right")
 sys.exit(sum(results) < len(results))

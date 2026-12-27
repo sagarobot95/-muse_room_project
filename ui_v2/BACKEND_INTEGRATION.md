@@ -212,7 +212,7 @@ Every frontend adapter implements the same small interface:
 | Stem mute / solo / fader / tone / edit | `POST /api/sound/remix/set` `{ settings }` | `POST /api/remix_set` `{ settings }` | Existing. **Note**: backend keys are `voice`, `acoustic`, `marshall`, `drums` (UI label `electric` maps to `marshall`; `beats` maps to `drums`). |
 | Spatial 3D puck move (W4) | `POST /api/sound/remix/set` `{ settings: { space: ... } }` | `POST /api/remix_set` | Existing `spatial.py` uses `az` (`-180..180`), `width` (`0..180`), `el` (`-40..90`). **Gap**: `ui_v2` shows `dist` (`0.6..3.0M`); either map `dist` → `width`/gain attenuation in the adapter or add `dist` support to `spatial.py`. |
 | Save remix as new take | `POST /api/sound/remix/save` | `POST /api/remix_save` | Existing. |
-| Delete take | `POST /api/sound/delete` `{ name }` | `POST /api/delete` `{ name }` | Existing. |
+| Delete take | `POST /api/sound/delete` `{ name }` | `POST /api/delete` `{ name }` | Existing. Removes the whole folder of the take. Refused (409) while it is recorded, saved or exported. In the page: takes drawer, and in W5 right click or the Delete key. |
 | Export audio (`wav`/`mp3`/etc.) | `GET /api/sound/prepare/:take/:ver/:fmt` + `/file/...` | `GET /api/prepare/...` + `GET /api/file/...` | Existing (`share.py`). `ver` is `mix` or `mix_speakers`. |
 | Drop live marker (`MARK`) | `POST /api/sound/marker` | *Not implemented* | **Gap**: append `{ sample, timeSec }` to `timeline.json`. |
 | Hardware offline `0.5` opacity | Derived from `devices` + `levels < -160` | `GET /api/state` | Existing (`OFF on X8` detection already in `ui.html`). |

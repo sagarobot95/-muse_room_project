@@ -317,6 +317,7 @@ class Takes:
         self.play_lock, self.player, self.waves = threading.RLock(), None, {}
         self.remix, self.marks = None, 0
         self.order, self.order_lock = None, threading.Lock()       # the file that is being made: {what, thread, answer, trouble, ended}
+        self.sharing = None         # the take that a file is being made of
         self.share_lock, self.maker, self.made = threading.Lock(), None, None          # made: how far the video is that is being made, 0 to 1
 
     def status(self, folder):
@@ -735,10 +736,17 @@ class Takes:
                 raise Refused("There is no take with that name.")
             if self.running() and self.folder == folder:
                 raise Refused("This take is still being recorded or saved.")
-            if self.player and self.player["name"] == name:
-                self.stop_playing()
-            shutil.rmtree(folder)
-            self.waves.pop(name, None)
+            free = self.share_lock.acquire(blocking=False)
+            try:
+                if not free and self.sharing in (name, None):
+                    raise Refused("A file of this take is being made. Delete the take when it is finished.")
+                if self.player and self.player["name"] == name:
+                    self.stop_playing()
+                shutil.rmtree(folder)
+                self.waves.pop(name, None)
+            finally:
+                if free:
+                    self.share_lock.release()
 
     def share(self, name, version, kind):
         """(path, file name) of a take in one format, made when it does not exist yet."""
@@ -753,16 +761,22 @@ class Takes:
         if film and not video.has(folder):
             raise Refused("This take has no picture.")
         with self.share_lock:
-            if self.running():
-                raise Refused("Stop the recording first.")
-            if film:
-                return self.film(folder, version, path, title)
-            if not os.path.exists(path):
-                r = subprocess.run(["nice", "-n", "10", sys.executable, "/work/scripts/share.py", f"{folder}/{version}.wav", path],
-                                   capture_output=True, text=True)
-                if r.returncode:
-                    print("share:", r.stderr[-1500:])
-                    raise Refused("The file could not be made.")
+            self.sharing = name
+            try:
+                if self.running():
+                    raise Refused("Stop the recording first.")
+                if not os.path.isdir(folder):
+                    raise Refused("This take has been deleted.")            # while this file was waiting for its turn
+                if film:
+                    return self.film(folder, version, path, title)
+                if not os.path.exists(path):
+                    r = subprocess.run(["nice", "-n", "10", sys.executable, "/work/scripts/share.py", f"{folder}/{version}.wav", path],
+                                       capture_output=True, text=True)
+                    if r.returncode:
+                        print("share:", r.stderr[-1500:])
+                        raise Refused("The file could not be made.")
+            finally:
+                self.sharing = None
         return path, title
 
     def prepare(self, *what, wait=4):
@@ -1121,7 +1135,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, size, FORMATS[m[4]], {"Content-Disposition": f'attachment; filename="{title}"'})
                 with open(path, "rb") as f:         # in pieces: a long WAV is hundreds of MB
                     shutil.copyfileobj(f, self.wfile, 1 << 20)
-                if m[4] == "mov":                   # as big as the take itself, and quickly made again
+                if m[4] == "mov" and os.path.exists(path):          # as big as the take itself, and quickly made again
                     os.remove(path)
             elif self.path in ("/api/chat/ready", "/api/chat/starting", "/api/chat/off"):
                 self.reply(200, chat.collect(self.path.rsplit("/", 1)[1]))

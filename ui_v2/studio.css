@@ -549,3 +549,12 @@ button.lane-name { background: none; border: 0; padding: 0; text-align: left; cu
 @media (max-width: 1024px) { .record-side { width: 100%; } .clap-module { width: min(360px, 100%); } }
 @media (prefers-reduced-motion: reduce) { .clap-module.is-now { animation: none; } }
 .export-again { color: var(--accent-orange); font-weight: 700; }
+
+/* The question before a take is deleted */
+.delete-box { width: min(420px, calc(100vw - 32px)); margin: auto; padding: 18px 20px; border: 1.5px solid var(--stroke-black); border-radius: 6px; background: #E4E7EA; color: var(--stroke-black); font-family: var(--font-ui); }
+.delete-box::backdrop { background: rgba(20, 21, 23, 0.55); }
+.delete-box h2 { margin: 0 0 10px; font-size: 0.95rem; letter-spacing: 0.04em; }
+.delete-box p { margin: 0 0 10px; font-size: 0.8rem; line-height: 1.5; }
+.delete-box p:empty { display: none; }
+.delete-box .delete-box__which { font-family: var(--font-mono); font-weight: 700; overflow-wrap: anywhere; }
+.delete-box__keys { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }

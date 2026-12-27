@@ -146,6 +146,8 @@ TALK MODE in the record window takes the reverb off both voices, in the headphon
 While the camera is on, every take also gets its picture: the camera's own pictures in 1080p, without a look, about 1.6 GB a minute. In the export window you see it in step with the sound. **MP4** is a finished video with the look and the framing of that
 moment (also upright, 1080x1920), **MOV** has the untouched pictures and sound for an editing program. Trims and cuts apply to the picture too. If the lips move after the voice, move PICTURE EARLIER to the right; new takes use the same value.
 
+To delete a take, right-click it in the export window, or choose it and press the Delete key. After one question its sound, picture and exported copies are gone from `recordings/` for good. Mixes saved from it stay, but cannot be mixed again.
+
 Clap once in every take, with both hands in the picture; the record window reminds you. All microphones and instruments run on one clock, so this one correction fits them all. The camera's own microphone is recorded too (`camera.wav`, never in the mix). Once you
 have set PICTURE EARLIER on one take that has it, later takes find their delay from that sound by themselves, also without a clap, as long as the camera could hear a voice or an instrument in the room.
 
