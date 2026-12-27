@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as folder:
         return (r.status, text, r.headers) if raw else (r.status, json.loads(text))
 
     s = ask("/api/sound/state")[1]
-    check("each part only answers for itself", ask("/api/sound/state")[0] == 200 and not {"light", "chat", "look"} & set(s) and set(ask("/api/camera/state")[1]) == {"look", "luts", "connected"} and set(ask("/api/chat/state")[1]) >= {"status", "messages"})
+    check("each part only answers for itself", ask("/api/sound/state")[0] == 200 and not {"light", "chat", "look"} & set(s) and set(ask("/api/camera/state")[1]) == {"look", "luts", "connected", "source", "lines"} and set(ask("/api/chat/state")[1]) >= {"status", "messages"})
     check("without a hub the light says so", ask("/api/light/state") == (200, {"configured": False, "key": None, "bg": []}))
     check("the quick state holds no list of takes", set(ask("/api/sound/meters")[1]) == {"take", "player", "levels", "making"})
     check("the older addresses still work", set(ask("/api/state")[1]) >= {"take", "takes", "player", "levels", "mix", "light", "background", "look", "chat"})

@@ -21,9 +21,9 @@
 
   const base = MUSE.module({
     name: 'camera',
-    state: { available: false, running: false, connected: false, look: null, luts: [] },
+    state: { available: false, running: false, connected: false, source: null, lines: 1080, look: null, luts: [] },
     load: () => MUSE.call('camera/state'),
-    take: (a) => ({ look: { ...a.look, ...(send.fresh() || {}) }, luts: a.luts, connected: !!a.connected }),
+    take: (a) => ({ look: { ...a.look, ...(send.fresh() || {}) }, luts: a.luts, connected: !!a.connected, source: a.source, lines: a.lines || 1080 }),
     pace: () => 1500,
   });
   const send = MUSE.throttle((p) => base.change('camera/look', p), (e) => { MUSE.failed(e); base.refresh(); });

@@ -97,10 +97,31 @@ def first_problem(setup, wanted):
         camera.find_device, camera.frames = old
 
 
-first_problem(None, "not connected")
+first_problem(None, "No camera is connected")
 first_problem(TimeoutError("x"), "Is the camera on")
 first_problem(OSError(16, "busy"), "Another program")
 first_problem(OSError(19, "gone"), "connection")
+
+# which camera is used: pretend devices
+with tempfile.TemporaryDirectory() as d:
+    real = camera.VIDEOS, camera.STREAM
+    camera.VIDEOS, camera.STREAM = d + "/v", d + "/pictures"
+
+    def add(number, name):
+        os.makedirs(f"{d}/v/video{number}")
+        open(f"{d}/v/video{number}/name", "w").write(name + "\n")
+    add(0, "Chicony USB2.0 Camera")
+    add(20, "Muse Room")
+    check("only the laptop's own camera: none", camera.find_device() is None and camera.source() == {"connected": False, "source": None, "lines": 1080})
+    add(4, "Cam Link 4K: Cam Link 4K")
+    add(5, "Cam Link 4K: Cam Link 4K")
+    check("the Cam Link alone", camera.find_device() == "/dev/video4" and camera.source() == {"connected": True, "source": "camlink", "lines": 1080})
+    with open(d + "/state.json", "w") as f:
+        json.dump({"lines": 720}, f)
+    check("the iPhone goes first while it streams", camera.find_device() == camera.STREAM and camera.source() == {"connected": True, "source": "iphone", "lines": 720})
+    os.utime(d + "/state.json", (time.time() - 9,) * 2)
+    check("a stream that has ended does not count", camera.source()["source"] == "camlink")
+    camera.VIDEOS, camera.STREAM = real
 
 if "--live" in sys.argv:
     r = urllib.request.urlopen(f"http://127.0.0.1:{camera.PORT}/live", timeout=8)

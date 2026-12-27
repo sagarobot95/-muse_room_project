@@ -370,7 +370,7 @@
     pill.classList.toggle('is-live', on);
     text($('rv-pill-text'), on ? (taped ? 'REC // A/V' : 'REC // AUDIO') : ready ? 'STBY // A/V' : 'STBY // AUDIO');
     text($('rv-clock'), on ? `${clock(t.seconds || 0)}.0` : `${clock(position())}.${Math.floor(position() * 10 % 10)}`);
-    text($('rv-format'), (on ? taped : ready) ? '48 kHz / 32-BIT FLOAT // 1080P SYNC' : '48 kHz / 32-BIT FLOAT // AUDIO ONLY');
+    text($('rv-format'), (on ? taped : ready) ? `48 kHz / 32-BIT FLOAT // ${c.lines}P SYNC` : '48 kHz / 32-BIT FLOAT // AUDIO ONLY');
     text($('rv-footbar'), !s.available ? 'STUDIO NOT RUNNING' : on
       ? `${view.name || 'NEW TAKE'} // RECORDING // MK ${t.marks || 0}${t.notes && t.notes.length ? ' // ' + t.notes.join(' · ') : ''}`
       : t.state !== 'idle' ? `${t.state.toUpperCase()}…`
@@ -714,7 +714,7 @@
     const c = camera.getState(), s = S(), on = s.take.state === 'recording', ok = c.running && !picture.trouble;
     $('film-live-pill').classList.toggle('is-off', !ok && !MUSE.mock);
     text($('film-live-txt'), MUSE.mock ? 'PRETEND' : ok ? 'LIVE' : 'NO PICTURE');
-    text($('film-format-readout'), MUSE.mock ? '' : ok && picture.pictures ? `1080P · ${picture.pictures} FPS` : '1080P');
+    text($('film-format-readout'), MUSE.mock ? '' : (c.source === 'iphone' ? 'IPHONE · ' : '') + `${c.lines}P` + (ok && picture.pictures ? ` · ${picture.pictures} FPS` : ''));
     text($('film-cam-label'), c.look ? (c.look.lut ? 'LOOK: ' + camera.nice(c.look.lut).toUpperCase() : 'NO LOOK') : '');
     text($('film-rec-clock'), on ? `${clock(s.take.seconds || 0)} SOUND REC` : s.take.state === 'idle' ? 'STBY' : s.take.state.toUpperCase());
     $('film-rec-clock').classList.toggle('is-rec', on);

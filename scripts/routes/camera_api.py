@@ -3,7 +3,7 @@ import camera
 
 
 def state(app):
-    return {"look": app.look.read(), "luts": list(app.look.lut_files()), "connected": camera.find_device() is not None}
+    return {"look": app.look.read(), "luts": list(app.look.lut_files()), **camera.source()}
 
 
 def get(app, what):

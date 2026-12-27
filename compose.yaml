@@ -127,6 +127,7 @@ services:
       - ./scripts:/work/scripts:ro
       - ./luts:/work/luts:ro
       - ./config/look:/work/config/look          # writable: the look of the picture
+      - ./config/phone:/work/config/phone:ro     # the pictures of the iPhone, from phone.py
       - ./recordings:/work/recordings            # the pictures of a take, next to its sound
     healthcheck:
       test: ["CMD", "python3", "/work/scripts/camera.py", "--check"]
@@ -154,6 +155,29 @@ services:
       - ./config/look:/work/config/look          # writable: which remote is paired
     healthcheck:
       test: ["CMD", "python3", "/work/scripts/remote.py", "--check"]
+      interval: 15s
+      timeout: 10s
+      start_period: 15s
+
+  phone:                 # the iPhone as the camera: receives the stream of the Blackmagic Camera app, see scripts/phone.py
+    image: muse-room-audio:local
+    user: "${MUSE_UID:-1000}:${MUSE_GID:-1000}"
+    container_name: muse-room-phone
+    ports: ["9710:9710/udp"]         # phone.py only lets in the iPhone at the other end of the cable
+    restart: on-failure:5
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    environment:
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: ["python3", "/work/scripts/phone.py"]
+    volumes:
+      - ./scripts:/work/scripts:ro
+      - ./config/phone:/work/config/phone
+    healthcheck:
+      test: ["CMD", "python3", "/work/scripts/phone.py", "--check"]
       interval: 15s
       timeout: 10s
       start_period: 15s

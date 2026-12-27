@@ -179,6 +179,19 @@ Do not forget it there either: that deletes the pairing. After sleeping or switc
 The laptop looks like a Sony camera to it (`scripts/remote.py`), so other remotes for Sony cameras may work too (untested). It needs the laptop's Bluetooth and `./muse_room.sh build` once.
 Its container runs without Docker's AppArmor profile, which forbids talking to Bluetooth; it has no other rights and runs as your user.
 
+## iPhone as the camera
+An iPhone can be the camera instead of the Cam Link, with its USB cable and the free app **Blackmagic Camera** on the phone. The app streams to the laptop (SRT, 1080p, 30 pictures a second in our test).
+
+Once: `./muse_room.sh iphone setup`. It makes a network for the cable that is never used for the internet, and offers the settings file for the app:
+1. On the iPhone switch on Personal Hotspot, connect the cable, and open http://172.20.10.14:9711 in Safari. It downloads `muse-room.xml`.
+2. In Blackmagic Camera: Settings, Live Stream, Platform, Import Stream Settings. Choose the file, then the platform "Muse Room".
+
+After that: Personal Hotspot on, cable in, start the live stream in the app. The phone goes before the Cam Link while it streams. Stop the stream, and the Cam Link is used again.
+
+- The delay between picture and sound is set apart from the Cam Link's: set it once with a clap in the export window. Until then it is a guess of 200 ms.
+- The film looks and the EXPOSURE and WARMTH controls are made for S-Log2 of a Sony camera. On a normal picture of the iPhone they look too strong.
+- The stream is not encrypted. The laptop only accepts it from the iPhone at the other end of the cable (`scripts/phone.py`).
+
 ## Call mode
 
 CALL in the record window makes the studio a microphone and a camera called **Muse Room**, for Zoom, Meet, OBS and other apps on this laptop. VOICE ONLY sends the clean voice, FULL MIX everything. The sound is held back (SOUND LATER) so that it fits the picture.

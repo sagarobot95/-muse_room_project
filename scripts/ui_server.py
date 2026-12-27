@@ -457,6 +457,8 @@ class Takes:
         self.write_json(name, "timeline.json", timeline)
         if "source" not in timeline:            # a trimmed mix already has the delay of its take in it
             heard = timeline["video"].get("heard")
+            if timeline["video"].get("camera") == "iphone":
+                return video.save(video.DELAY, {**video.load(video.DELAY, {}), "iphone": ms / 1000})
             video.save(video.DELAY, {**video.load(video.DELAY, {}), "seconds": ms / 1000, **({} if heard is None else {"camera": round(ms / 1000 - heard, 4)})})
 
     # The player: self.player is None or {name, length, at, process, since}. "at" is the position where playing started or paused.

@@ -11,6 +11,9 @@
 *.cube
 /config/look/*
 !/config/look/.gitkeep
+# The settings file and the socket for the stream of the iPhone.
+/config/phone/*
+!/config/phone/.gitkeep
 # Which microphone is used, and how the DJI microphones were matched. Written by the page.
 /config/mics.json
 # Saved tunings of singers and guitars, with a recording of each: private.

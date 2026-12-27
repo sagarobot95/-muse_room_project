@@ -29,6 +29,7 @@ ROW = np.dtype([("time", "<f8"), ("at", "<u8"), ("size", "<u4")])         # when
 SPEEDS = [(24000, 1001), (24, 1), (25, 1), (30000, 1001), (30, 1), (50, 1), (60000, 1001), (60, 1)]
 WIDTH, HEIGHT, UPRIGHT = 1920, 1080, 608                                   # an upright video uses 608 columns of the picture
 DELAY = "/work/config/look/delay.json"          # for new takes: the last one that was set
+IPHONE = .2                                     # a guess, until the user has set the delay of a take with the iPhone once
 STALE = 10                                      # seconds without a sign of the recorder
 
 
@@ -80,7 +81,8 @@ def asked(takes):
 class Tape:
     """Writes the pictures of one take."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, camera="camlink"):
+        self.camera = camera
         self.folder, self.count, self.end, self.lost, self.last, self.told = folder, 0, 0, 0, None, None
         self.pictures, self.times = open(f"{folder}/{PICTURES}", "wb"), open(f"{folder}/{TIMES}", "wb", buffering=0)
         self.tell("")
@@ -95,7 +97,7 @@ class Tape:
     def tell(self, problem, done=False):
         now = {"problem": problem, "done": done}
         if now != self.told:
-            save(f"{self.folder}/{REPORT}", {**now, "pictures": self.count, "lost": self.lost})
+            save(f"{self.folder}/{REPORT}", {**now, "camera": self.camera, "pictures": self.count, "lost": self.lost})
             self.told = now
 
     def close(self, problem=""):
@@ -149,8 +151,9 @@ def finish(folder):
     rows.tofile(f"{folder}/{TIMES}.tmp")
     os.replace(f"{folder}/{TIMES}.tmp", f"{folder}/{TIMES}")
     top, bottom = speed(rows["time"])
-    heard = lateness(folder)
-    save(f"{folder}/timeline.json", {**timeline, "video": {"delay": settled(heard), **({} if heard is None else {"heard": heard}), "speed": [top, bottom], "lost": report["lost"]}})
+    phone = report.get("camera") == "iphone"
+    heard = None if phone else lateness(folder)         # the other microphone belongs to the Cam Link
+    save(f"{folder}/timeline.json", {**timeline, "video": {"delay": load(DELAY, {}).get("iphone", IPHONE) if phone else settled(heard), **({"camera": "iphone"} if phone else {}), **({} if heard is None else {"heard": heard}), "speed": [top, bottom], "lost": report["lost"]}})
     length = timeline["frames"] / RATE
     t = np.concatenate([[0], rows["time"][(rows["time"] > 0) & (rows["time"] < length)], [length]])
     out = [f"picture: {len(t) - 2} pictures, {top / bottom:.2f} a second, {report['lost']} lost"]
@@ -296,7 +299,8 @@ def make(folder, version, target, setting, tell=lambda x: None):
         if kind == "mp4":
             bake(setting, f"{d}/look.cube")
             crop = (load(f"{folder}/framing.json") or {}).get("crop")
-            how = [*([f"crop={crop['w']}:{crop['h']}:{crop['x']}:{crop['y']}:exact=1"] if crop else []), "scale=in_color_matrix=bt601:in_range=pc", "format=gbrp10le", f"lut3d=file={d}/look.cube:interp=tetrahedral",
+            small = ["scale=1920:1080:force_original_aspect_ratio=decrease:flags=lanczos", "pad=1920:1080:-1:-1"] if (load(f"{folder}/timeline.json") or {}).get("video", {}).get("camera") == "iphone" else []
+            how = [*small, *([f"crop={crop['w']}:{crop['h']}:{crop['x']}:{crop['y']}:exact=1"] if crop else []), "scale=in_color_matrix=bt601:in_range=pc", "format=gbrp10le", f"lut3d=file={d}/look.cube:interp=tetrahedral",
                    *(["scale=1080:1920:flags=lanczos"] if crop else []), "scale=out_color_matrix=bt709:out_range=tv", "format=yuv420p"]
             try:
                 gain = share.gain(sound)

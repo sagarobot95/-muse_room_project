@@ -3,6 +3,8 @@ is recorded: then it also keeps every picture, see video.py, and shows it again 
 
 The camera sends S-Log video. The Cam Link's MJPEG mode stretches it from video levels (16-235) to 0-255 and drops nothing; raw 4K loses frames
 on this laptop (PROGRESS.md, 2026-12-26). LUTs expect the levels before that stretch, so camera.html undoes it. The look itself: look.py.
+
+Instead of it an iPhone can be the camera: phone.py receives its stream and hands over the same kind of JPEG.
 """
 import fcntl
 import glob
@@ -13,6 +15,7 @@ import queue
 import re
 import select
 import signal
+import socket
 import struct
 import sys
 import threading
@@ -31,6 +34,8 @@ HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 PAGE = "/work/scripts/camera.html"
 TAKES = "/work/recordings"
 NAME = "Cam Link"               # only this device is ever opened, never the laptop's own camera
+STREAM = "/work/config/phone/pictures"            # phone.py: what the Blackmagic Camera app of the iPhone sends
+VIDEOS = "/sys/class/video4linux"
 WIDTH, HEIGHT, FPS = 1920, 1080, 30
 
 
@@ -39,7 +44,10 @@ def ioc(direction, number, size):
 
 
 def find_device():
-    for path in sorted(glob.glob("/sys/class/video4linux/video*"), key=lambda p: int(re.sub(r"\D", "", p.rsplit("/", 1)[1]))):
+    """The iPhone while it streams, otherwise the Cam Link, or None."""
+    if streams():
+        return STREAM
+    for path in sorted(glob.glob(VIDEOS + "/video*"), key=lambda p: int(re.sub(r"\D", "", p.rsplit("/", 1)[1]))):
         try:
             with open(path + "/name") as f:
                 if NAME in f.read():
@@ -49,8 +57,31 @@ def find_device():
     return None
 
 
+def streams():
+    """What phone.py knows about the picture, while pictures arrive."""
+    try:
+        path = os.path.dirname(STREAM) + "/state.json"
+        if time.time() - os.path.getmtime(path) < 4:
+            with open(path) as f:
+                return json.load(f) or {"lines": HEIGHT}
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def source():
+    """For the page: which camera there is, and how many lines its picture has."""
+    path = find_device()
+    if path == STREAM:
+        return {"connected": True, "source": "iphone", "lines": (streams() or {}).get("lines", HEIGHT)}
+    return {"connected": path is not None, "source": "camlink" if path else None, "lines": HEIGHT}
+
+
 def frames(path, stop):
     """JPEG pictures from the capture device, each with its time (monotonic) and number, until stop() is true. OSError when it is unplugged, busy or sends nothing."""
+    if path == STREAM:
+        yield from streamed(path, stop)
+        return
     maps = []
     with open(path, "rb+", buffering=0) as f:
         try:
@@ -97,6 +128,22 @@ def frames(path, stop):
                 m.close()
 
 
+def streamed(path, stop):
+    """The same from phone.py."""
+    head = struct.Struct("<Id")
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(2)
+        s.connect(path)
+        f, number = s.makefile("rb", 1 << 20), 0
+        while not stop():
+            size, when = head.unpack(f.read(head.size).ljust(head.size, b"\0"))
+            picture = f.read(size)
+            if not size or len(picture) < size:
+                raise OSError("the stream has ended")
+            number += 1
+            yield picture, when, number
+
+
 class Camera:
     def __init__(self):
         self.new, self.viewers, self.picture, self.count, self.problem = threading.Condition(), 0, None, 0, ""
@@ -113,30 +160,33 @@ class Camera:
             with self.new:
                 while not self.viewers:
                     self.new.wait()
+            name, off = "Cam Link", "Is the camera on?"
             try:
                 path = find_device()
                 if not path:
                     raise FileNotFoundError
+                if path == STREAM:
+                    name, off = "iPhone", "Is it still streaming?"
                 for picture, when, number in frames(path, lambda: not self.viewers):
                     if self.tape:
                         self.tape.put((picture, when, number))
                     self.put(picture)
                 continue
             except FileNotFoundError:
-                problem = "The Cam Link is not connected."
+                problem = "No camera is connected. Start the iPhone's stream."
             except TimeoutError:
-                problem = "The Cam Link sends no picture. Is the camera on?"
+                problem = f"The {name} sends no picture. {off}"
             except PermissionError:
-                problem = "The Cam Link may not be opened. See MUSE_VIDEO_GID in compose.yaml."
+                problem = f"The {name} may not be opened. See MUSE_VIDEO_GID in compose.yaml."
             except OSError as e:
-                problem = "Another program is using the Cam Link." if e.errno == 16 else "The connection to the Cam Link was lost. Trying again."
+                problem = f"Another program is using the {name}." if e.errno == 16 else f"The connection to the {name} was lost. Trying again."
                 print("camera:", e, flush=True)
             self.put(None, problem)
             time.sleep(1)
 
     def record(self, folder):
         """Keeps every picture until the recorder has enough."""
-        tape, pictures, trouble = video.Tape(folder), queue.SimpleQueue(), ""
+        tape, pictures, trouble = video.Tape(folder, "iphone" if find_device() == STREAM else "camlink"), queue.SimpleQueue(), ""
         with self.new:
             self.problem = ""
             self.tape = pictures
