@@ -134,6 +134,30 @@ services:
       timeout: 10s
       start_period: 15s
 
+  remote:                # the Bluetooth remote, see scripts/remote.py. Looks like a Sony camera to it
+    build: ./docker/remote
+    image: muse-room-remote:local
+    user: "${MUSE_UID:-1000}:${MUSE_GID:-1000}"
+    container_name: muse-room-remote
+    network_mode: host               # the page only listens on 127.0.0.1
+    restart: on-failure:5
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true", "apparmor=unconfined"]        # Docker's own profile forbids talking to Bluetooth
+    tmpfs: [/tmp]
+    environment:
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+      - ./scripts:/work/scripts:ro
+      - ./config/look:/work/config/look          # writable: which remote is paired
+    healthcheck:
+      test: ["CMD", "python3", "/work/scripts/remote.py", "--check"]
+      interval: 15s
+      timeout: 10s
+      start_period: 15s
+
   hambe:                 # answers the chat on the control page, with the language model that runs on this laptop
     image: muse-room-audio:local
     user: "${MUSE_UID:-1000}:${MUSE_GID:-1000}"

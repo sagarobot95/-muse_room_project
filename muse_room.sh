@@ -56,8 +56,8 @@ case "${1:-}" in
   ui)     # also without the dock: then only the page runs, for listening and remixing
     hambe_model
     experts
-    [ -n "$(docker compose ps -q ui)" ] && [ -n "$(docker compose ps -q hambe)" ] && [ -n "$(docker compose ps -q camera)" ] \
-      || { docker compose up -d --no-build --no-deps ui hambe camera; sleep 3; }
+    [ -n "$(docker compose ps -q ui)" ] && [ -n "$(docker compose ps -q hambe)" ] && [ -n "$(docker compose ps -q camera)" ] && [ -n "$(docker compose ps -q remote)" ] \
+      || { docker compose up -d --no-build --no-deps ui hambe camera remote; sleep 3; }
     xdg-open http://127.0.0.1:8770 ;;      # the legacy page is on http://127.0.0.1:8770/legacy
   guitar) ui guitar "${2:-}" ;;                     # acoustic | marshall | both
   drums)  ui drums "${2:-}" ;;                      # on | off | up | down

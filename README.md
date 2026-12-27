@@ -151,6 +151,22 @@ To delete a take, right-click it in the export window, or choose it and press th
 Clap once in every take, with both hands in the picture; the record window reminds you. All microphones and instruments run on one clock, so this one correction fits them all. The camera's own microphone is recorded too (`camera.wav`, never in the mix). Once you
 have set PICTURE EARLIER on one take that has it, later takes find their delay from that sound by themselves, also without a clap, as long as the camera could hear a voice or an instrument in the room.
 
+## Bluetooth remote
+
+An Ulanzi AS006 camera remote works as a remote control of the studio, also when no page is open:
+
+| Button | What it does |
+|---|---|
+| Rec | Starts a take, stops it. A press in the first 1.5 seconds of a take is ignored, so a double press cannot end it |
+| Shutter | Marks this moment of the take |
+| AF | Plays or pauses the open take, or the last one |
+| T, W | Key light up and down, hold to go on. W switches it off at the end, T on again. Never another lamp |
+
+To pair it: Setup, "Bluetooth remote", PAIR, then hold the pairing button on the remote until its light changes. Do not use the laptop's Bluetooth settings: there it is only a phone remote with one button.
+Do not forget it there either: that deletes the pairing. After sleeping or switching it on, press a button and give it a few seconds.
+The laptop looks like a Sony camera to it (`scripts/remote.py`), so other remotes for Sony cameras may work too (untested). It needs the laptop's Bluetooth and `./muse_room.sh build` once.
+Its container runs without Docker's AppArmor profile, which forbids talking to Bluetooth; it has no other rights and runs as your user.
+
 ## Call mode
 
 CALL in the record window makes the studio a microphone and a camera called **Muse Room**, for Zoom, Meet, OBS and other apps on this laptop. VOICE ONLY sends the clean voice, FULL MIX everything. The sound is held back (SOUND LATER) so that it fits the picture.

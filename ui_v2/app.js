@@ -6,7 +6,7 @@
 
 (() => {
   'use strict';
-  const { sound, camera, light, chat, callMode } = MUSE;
+  const { sound, camera, light, chat, callMode, remote } = MUSE;
   const $ = (id) => document.getElementById(id);
   const VIEWS = ['recording', 'film', 'record', 'mixing', 'spatial', 'export'];
   const STEMS = {
@@ -917,6 +917,24 @@
   const card = (heading, ...rows) => { const c = el('div', 'drawer-card'); c.append(el('div', 'drawer-card__title', heading), ...rows); return c; };
   const row = (label, ...right) => { const r = el('div', 'setting-row'); r.append(typeof label === 'string' ? el('span', '', label) : label, ...right); return r; };
   /** Which microphone is the voice, a second singer, and making the DJI microphones sound like the SM7dB. */
+  function remoteCard() {
+    return card('Bluetooth remote', row('Remote', el('code')), row('Pair a Sony-type remote', button('hw-btn', '', () => {
+      const r = remote.getState(), b = $('remote-pair');
+      if (r.pairing) return act(() => remote.pair(false), 'Pairing stopped');
+      if (r.paired && !b.dataset.sure) { b.dataset.sure = 1; setTimeout(() => { delete b.dataset.sure; draw(); }, 4000); return drawRemote(); }
+      delete b.dataset.sure;
+      act(() => remote.pair(true), 'Now hold the pairing button on the remote until its light changes');
+    }, { id: 'remote-pair' })), Object.assign(el('p', 'drawer-text'), { id: 'remote-note' }));
+  }
+  function drawRemote() {
+    const r = remote.getState(), b = $('remote-pair'), lamp = b.closest('.drawer-card').querySelector('code');
+    text(lamp, !r.available || !r.running ? 'NOT RUNNING' : r.pairing ? 'WAITING FOR A REMOTE…' : r.connected ? 'CONNECTED' + (r.battery === null ? '' : ` · BATTERY ${r.battery}%`) : r.paired ? 'ASLEEP: PRESS ANY BUTTON' : 'NOT PAIRED');
+    lamp.className = r.connected ? 'is-ok' : 'is-missing';
+    text(b, r.pairing ? 'STOP' : b.dataset.sure ? 'FORGET THE OLD ONE?' : r.paired ? 'PAIR AGAIN' : 'PAIR');
+    b.disabled = !r.running;
+    text($('remote-note'), r.trouble || (r.pairing ? 'Hold the pairing button on the remote until its light changes. Do not use the Bluetooth settings of the laptop: there it would only be a phone remote with one button.'
+      : 'REC: start and stop a take. SHUTTER: mark. AF: play or pause the last take. T and W: key light up and down, hold to go on. W switches it off at the end, T on again.'));
+  }
   function voiceCard() {
     const names = sound.micNames, choice = (which, mics) => mics.map((m) => button('hw-btn', names[m] || 'NONE', () => act(() => sound.useMic(which, m)), { id: `mic-${which}-${m}` }));
     const level = Object.assign(el('input', 'hw-slider'), { type: 'range', min: -20, max: 12, step: 1, id: 'mic-level', title: 'Double-click: as loud as the main voice' });
@@ -1056,8 +1074,9 @@
         grid.append(card('Connected', ...known.map(([n, on]) => row(n, el('code', on ? 'is-ok' : 'is-missing', on ? 'READY' : 'NOT READY')))),
           card('This page', row('Click sounds (never while recording)', button('hw-btn' + (view.clicks ? ' hw-btn--orange' : ''), view.clicks ? 'ON' : 'OFF', () => { view.clicks = !view.clicks; localStorage.museClicks = view.clicks ? 'on' : 'off'; draw(); })),
             el('p', 'drawer-text', 'Input gain, phantom power, the X-Y microphones and the headphone level are set on the X8 itself. The page cannot change them.')));
-        body.replaceChildren(voiceCard(), tuningCard(), grid);
+        body.replaceChildren(voiceCard(), tuningCard(), remoteCard(), grid);
       });
+      drawRemote();
       if (s.mics) drawVoices(s);
       if (s.tune) drawTunings(s);
     } else if (view.drawer === 'tune') {
@@ -1446,7 +1465,14 @@
 
   build();
   wire();
-  for (const m of [sound, camera, light, chat, callMode]) m.start();
+  for (const m of [sound, camera, light, chat, callMode, remote]) m.start();
+  let naming = false;
+  remote.subscribe((r) => {
+    const news = remote.news();
+    if (news) { toast(news); sound.refresh(); }
+    if (r.available && r.name !== view.name && !naming && !document.hidden) { naming = true; remote.setName(view.name).catch(() => {}).finally(() => { naming = false; }); }
+    draw();
+  });
   sound.subscribe(() => { loop(); draw(); });
   for (const m of [camera, light, chat, callMode]) m.subscribe(draw);
   animate();

@@ -398,3 +398,12 @@ Work in small, independently testable PRs/commits:
   - `docker compose exec -T hambe python3 /work/scripts/test_hambe.py`
 - [ ] **Security check**: `ui_server.py` only binds `127.0.0.1`, refuses unknown `Host` headers, blocks path traversal under `/v2/`, and never exposes home lamps on `MUSE_LIGHT_HUB`.
 - [x] (in the pretend studio, not on a real phone) **Responsive check**: Desktop (`1440×680` & `1440×810`), tablet (`768×1024`), and phone (`390×844`) — no overlapping bars, draggable `9:16` crop and 3D pucks work with touch.
+
+## Bluetooth remote (`adapters/remote.js`, `scripts/routes/remote_api.py`)
+
+| Action | Address | Notes |
+|---|---|---|
+| State | `GET /api/remote/state` | `{ running, connected, paired, pairing, battery, trouble, name, said: { id, text, ok } }`. `said` is what the last button did; the page shows it when `id` changes. |
+| Pair | `POST /api/remote/pair` `{ on }` | Open for 2 minutes. The old remote is forgotten. |
+| Name of the next take | `POST /api/remote/name` `{ name }` | The page sends it, REC on the remote uses it. |
+| For `remote.py` only | `POST /api/remote/button` `{ button, down }`, `POST /api/remote/status` | |

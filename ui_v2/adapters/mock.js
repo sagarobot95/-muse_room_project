@@ -20,6 +20,7 @@
     camera: { connected: true, look: { lut: 'Kodak Gold 200', strength: 100, exposure: 0, contrast: 0, highlights: 0, shadows: 0, fade: 0, saturation: 0, warmth: 0 },
       luts: ['Eterna', 'EternaLeg', 'NeutralLeg', 'Neutral', 'VisionTealLeg', 'VisionTeal', 'Fuji Acros', 'Fuji Classic Chrome', 'Fuji Provia', 'Fuji Velvia', 'Kodak Ektar 100', 'Kodak Gold 200', 'Kodak Portra 400', 'Kodak Vision3 500T'] },
     call: { on: false, sound: 'talk', source: 'camera', delay: 150, mic: true, camera: { running: true, driver: true, picture: true, problem: '' } },
+    remote: { running: true, connected: true, paired: true, pairing: false, battery: 90, trouble: '', name: '', said: { id: 3, text: 'Remote: mark', ok: true } },
     chat: { status: 'ready', busy: '', messages: [{ id: 1, who: 'you', text: 'light a bit warmer' },
       { id: 2, who: 'hambe', text: 'x', parts: [{ by: 'Lighting assistant', text: 'The key light is at 4300 K now.' }], did: ['Key light 4800 K → 4300 K'], undo: true },
       { id: 3, who: 'hambe', text: 'The drums are loud against the voice.', did: [], proposal: 'Live sound: drums at -20 dB' }] },
@@ -106,13 +107,16 @@
     'camera/framing': (b) => { const t = S.takes.find((x) => x.name === b.take); if (t) t.framing = { aspect: b.aspect, cropX: b.cropX }; },
     'camera/delay': (b) => { S.takes.find((x) => x.name === b.take).delay = b.ms; },
     'call/set': (b) => Object.assign(S.call, b),
+    'remote/pair': (b) => { S.remote.pairing = !!b.on; if (b.on) Object.assign(S.remote, { paired: false, connected: false, battery: null }); },
+    'remote/name': (b) => { S.remote.name = b.name; },
+    'remote/pretend': (b) => { S.remote.said = { id: S.remote.said.id + 1, text: b.text, ok: true }; },
     'light/key': (b) => Object.assign(S.light.key, b),
     'light/bg': ({ id, ...b }) => Object.assign(S.light.bg.find((g) => g.id === id), b),
     'chat/ask': (b) => { const m = S.chat.messages; m.push({ id: m.length + 1, who: 'you', text: b.text }); S.chat.status = 'thinking'; setTimeout(() => { m.push({ id: m.length + 1, who: 'hambe', text: 'This is the pretend studio, so nobody is listening.', did: [] }); S.chat.status = 'ready'; }, 1500); },
     'chat/undo': (b) => { S.chat.messages.find((m) => m.id === b.id).undo = false; },
     'chat/apply': (b) => { const m = S.chat.messages.find((x) => x.id === b.id); m.proposal += ' (done)'; S.mix.drums_level = -20; },
   };
-  const answer = { sound, camera: () => copy(S.camera), light: () => copy(S.light), chat: () => copy(S.chat), call: () => copy(S.call) };
+  const answer = { sound, camera: () => copy(S.camera), light: () => copy(S.light), chat: () => copy(S.chat), call: () => copy(S.call), remote: () => copy(S.remote) };
 
   MUSE.pretend = async (path, body) => {
     await new Promise((r) => setTimeout(r, 15));

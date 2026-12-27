@@ -558,3 +558,4 @@ button.lane-name { background: none; border: 0; padding: 0; text-align: left; cu
 .delete-box p:empty { display: none; }
 .delete-box .delete-box__which { font-family: var(--font-mono); font-weight: 700; overflow-wrap: anywhere; }
 .delete-box__keys { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+#drawer-body > .drawer-card { margin: 0; }          /* the drawer has gaps of its own */
