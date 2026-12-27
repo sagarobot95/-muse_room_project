@@ -576,7 +576,16 @@ button.lane-name { background: none; border: 0; padding: 0; text-align: left; cu
   --edge: #16191C;
   --edge-key: #23282D;
 }
-#nav-dark { padding: 7px 13px; font-size: 0.66rem; }
+#nav-dark, #nav-monitor { padding: 7px 13px; font-size: 0.66rem; }
+#nav-monitor { min-width: 124px; }                    /* both of its texts fit: the row does not move */
+.bottom-nav .hw-nav-key { white-space: nowrap; }
+@media (max-width: 1500px) and (min-width: 901px) {     /* seven windows, and four more keys, next to the chat */
+  .bottom-nav--flex { gap: 5px; flex-wrap: wrap; }
+  .nav-group-left { gap: 4px; }
+  .bottom-nav .hw-nav-key { padding: 7px 6px; font-size: 0.6rem; letter-spacing: 0.02em; }
+  #nav-monitor { min-width: 104px; }
+}
+#nav-monitor.is-muted { background: var(--accent-orange); color: #FFFFFF; }
 [data-theme="dark"] .curtain-splash__kicker, [data-theme="dark"] .curtain-splash__hint { color: #A7AEB6; }
 [data-theme="dark"] .chat-sidebar__input, [data-theme="dark"] .drawer-card, [data-theme="dark"] .stem-row, [data-theme="dark"] .tune-pick { background: #262A2F; color: var(--ink); }
 [data-theme="dark"] .delete-box { background: #2C3136; }

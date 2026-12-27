@@ -205,4 +205,6 @@ echo v4l2loopback | sudo tee /etc/modules-load.d/muse-room.conf
 sudo modprobe v4l2loopback
 ```
 
+To hear only the call, press MUTE MONITOR in the bottom row of any window: your own live sound leaves the headphones, the others still hear you.
+
 The camera appears in the apps while call mode is on and the studio camera gives a picture.

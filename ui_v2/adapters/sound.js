@@ -43,7 +43,7 @@
       devices: { x8: !!raw.x8, ep133: !!raw.ep133, vocal_chain: !!raw.vocal_chain, band_chain: !!raw.band_chain, headphones: !!raw.headphones, dji: m.dji },
       mics: { gear, voice: m.voice, second: m.voice2, secondDb: m.voice2_level, dji: m.dji, mono: !!m.mono, matched: m.matched || '', note: m.note || '', matching: m.matching || null, error: m.error || '',
         db: { sm7db: level('sm7db'), dji1: level('dji1'), dji2: level('dji2') } },
-      tune, talk: !!raw.talk, making: raw.making ?? null, testing: !!raw.testing, channels, take: raw.take || { state: 'idle' },
+      tune, talk: !!raw.talk, monitor: raw.monitor !== false, making: raw.making ?? null, testing: !!raw.testing, channels, take: raw.take || { state: 'idle' },
       levels: { ch3: level('voice'), ch4: level('marshall'), ch5: level('acousticL'), ch6: level('acousticR'), dl: level('drumsL'), dr: level('drumsR'),
         left: [level('vocalL'), level('vocal2L'), level('bandL')].reduce(add), right: [level('vocalR'), level('vocal2R'), level('bandR')].reduce(add), mix: level('mix'), voice2: level('voice2') },
       takes: (raw.takes || []).map((t) => {
@@ -126,6 +126,8 @@
     matchMic: () => base.change('sound/mics/match'),
     /** Talk mode: disables reverb on the voice tracks (voice & voice2). */
     setTalkMode: (on) => base.change('sound/talk', { on: !!on }),
+    /** The live sound in the headphones. Off: takes, the call's microphone, played takes and other apps go on. */
+    setMonitor: (on) => base.change('sound/monitor', { on: !!on }),
 
     // tune mode: singers and guitars. state.tune = { stage: idle | listening | working | ready | failed, slot, phase, phase_left, notes, sliders, playing, busy, error, saved, used }
     tune: {

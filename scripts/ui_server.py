@@ -40,7 +40,7 @@ LIFT = 5                        # dB the guitar rises while the voice is silent,
 PORT = 8770
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 TAKES = "/work/recordings"
-CONFIG = "/work/config/guitar.json"
+CONFIG, VOICES = "/work/config/guitar.json", "/work/config/vocal.json"
 PAGE = "/work/scripts/ui.html"       # the legacy page, served at /legacy: still the only one with trim, cuts and fades
 NEW_PAGE = "/work/ui_v2"             # served under /v2/
 KINDS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
@@ -963,6 +963,35 @@ def mute_voice(voice, muted):
             mics.write(m)
 
 
+def monitoring():
+    """Whether the live sound is wanted in the headphones. The programs of the voices and the instruments follow this setting while they run."""
+    for path in (VOICES, CONFIG):
+        with open(path) as f:
+            if json.load(f)["headphones"] == "laptop":
+                return True
+    return False
+
+
+def set_monitoring(on):
+    """Takes all live sound out of the headphones, for example to listen to a call, or brings it back. Only there: takes, the call's microphone, played takes and
+    other apps go on as before."""
+    if not isinstance(on, bool):
+        raise Refused("The monitor is on or off.")
+    with config_lock:
+        ready = []
+        for path in (VOICES, CONFIG):
+            with open(path) as f:
+                new, n = re.subn(r'(\n  "headphones":\s*)"\w+"', lambda m: m[1] + ('"laptop"' if on else '"off"'), f.read())
+            if n != 1:
+                raise Refused(f"Could not find the headphones in {os.path.basename(path)}.")
+            json.loads(new)
+            ready.append((path, new))
+        for path, new in ready:
+            with open(path + ".tmp", "w") as f:
+                f.write(new)
+            os.replace(path + ".tmp", path)
+
+
 def set_talk(on):
     """Talk mode: both voices without reverb. Also during a take, for the words between two songs."""
     if not isinstance(on, bool):
@@ -1042,6 +1071,8 @@ def act(what, body):
         takes.stop_playing()
     elif what == "mics":
         set_mics(body)
+    elif what == "monitor":
+        set_monitoring(body.get("on"))
     elif what == "talk":
         set_talk(body.get("on"))
     elif what == "mics_match":

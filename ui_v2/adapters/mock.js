@@ -13,6 +13,7 @@
       take('2026-12-26_181200_warmup', '1:24.0', { remixable: false }), take('2026-12-25_212000_bridge', '1:48.0', { problems: ['2 dropouts'] }), take('2026-12-24_222806_cover', '1:30.0')],
     mics: { voice: 'sm7db', voice2: 'off', voice2_level: 0, dji: 2, mono: false, muted: { voice: false, voice2: false }, matched: '', note: '', matching: null, error: '' },
     talk: false,
+    monitor: true,
     tune: { stage: 'idle', used: { voice: '', voice2: '', acoustic: '', marshall: '' }, saved: { voice: [{ id: 'asha', name: 'Asha', made: '2026-12-20', mic: 'dji', again: true }], acoustic: [], marshall: [] } },
     player: null,
     light: { configured: true, key: { connected: true, on: true, brightness: 80, kelvin: 4300 }, bg: [
@@ -41,7 +42,7 @@
     return copy({ take: S.take.state === 'recording' ? { ...S.take, seconds: Math.floor(t - S.begun) } : S.take, levels: L,
       player: p && { name: p.name, length: p.length, position: where(), playing: p.playing, remix: p.remix && { ready: now() > p.remix.from, failed: false, same: true, work: p.remix.work, saved: p.remix.saved, can_lift: true, settings: now() > p.remix.from ? p.remix.settings : null } } });
   };
-  const sound = () => ({ ...fast(), ...copy({ takes: S.takes, mix: S.mix, solo: S.solo, mics: S.mics, tune: S.tune, talk: S.talk }), x8: true, ep133: true, vocal_chain: true, band_chain: true, headphones: true, testing: false });
+  const sound = () => ({ ...fast(), ...copy({ takes: S.takes, mix: S.mix, solo: S.solo, mics: S.mics, tune: S.tune, talk: S.talk, monitor: S.monitor }), x8: true, ep133: true, vocal_chain: true, band_chain: true, headphones: true, testing: false });
   const open = (b, remix) => {
     const t = S.takes.find((x) => x.name === b.name) || refuse('There is no finished take with that name.');
     S.player = { name: t.name, length: seconds(t), at: 0, since: 0, playing: false, remix: remix && { work: 'w' + now(), from: now() + 0.6, settings: START(), saved: null } };
@@ -89,6 +90,7 @@
     },
     'sound/mics/match': () => { S.mics.matching = { left: 2 }; setTimeout(() => Object.assign(S.mics, { matching: null, matched: '2026-12-26 20:10', note: 'Matched to the SM7dB, sung at the same time. Tone differed by 3.4 dB on average, now 0.6 dB. Level +8.0 dB.' }), 1500); },
     'sound/talk': (b) => { S.talk = !!b.on; },
+    'sound/monitor': (b) => { S.monitor = !!b.on; },
     'sound/remix': (b) => open(b, true),
     'sound/play': (b) => { if (b.name) open(b, false); const p = S.player || refuse('Choose a take first.'); p.at = b.at ?? where(); p.since = now(); p.playing = true; },
     'sound/pause': () => { const p = S.player; if (p) { p.at = where(); p.playing = false; } },

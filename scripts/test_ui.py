@@ -32,6 +32,10 @@ with tempfile.TemporaryDirectory() as folder:
     app.TAKES, app.CONFIG, look.FILE, app.mics.PATH = folder + "/takes", folder + "/guitar.json", folder + "/look.json", folder + "/mics.json"
     shutil.copy("/work/config/guitar.json", app.CONFIG)
     before = open(app.CONFIG).read()
+    app.VOICES = folder + "/vocal.json"
+    shutil.copy("/work/config/vocal.json", app.VOICES)
+    app.set_monitoring(True)
+    before = open(app.CONFIG).read()
     name = "2026-01-02_030405_song"
     os.makedirs(f"{app.TAKES}/{name}")
     for file, text in (("status", "saved"), ("summary.txt", "length 0:02.0"), ("timeline.json", '{"started_unix": 1000}'), ("markers.json", '[{"unix": 1001.5, "seconds": 9}]')):
@@ -100,6 +104,11 @@ with tempfile.TemporaryDirectory() as folder:
     ask("/api/sound/channel", {"id": "voice", "muted": True})
     check("a voice can be muted, and a new microphone is never muted", hushed() == {"voice": True, "voice2": False} and app.mics.choose(app.mics.read(), {"voice": "dji1"})["muted"]["voice"] is False)
     ask("/api/sound/channel", {"id": "voice", "muted": False})
+    kept, band = open(app.VOICES).read(), open(app.CONFIG).read()
+    r = ask("/api/sound/monitor", {"on": False})
+    check("monitor muted: only the headphones of both programs change", r[1]["monitor"] is False and open(app.VOICES).read() == kept.replace('"headphones": "laptop"', '"headphones": "off"') and open(app.CONFIG).read() == band.replace('"headphones": "laptop"', '"headphones": "off"') and kept != open(app.VOICES).read())
+    check("the widget says so, nonsense is refused", ask("/api/status/state")[1]["text"] == "MONITOR MUTED" and ask("/api/sound/monitor", {"on": 1})[0] == 409)
+    check("monitor on again: both files are as before", ask("/api/sound/monitor", {"on": True})[1]["monitor"] is True and open(app.VOICES).read() == kept and open(app.CONFIG).read() == band)
     r = ask("/api/sound/talk", {"on": True})[1]
     check("talk mode: both voices without reverb, nothing else changes", r["talk"] is True and all(
         app.mics.read()["talk"] and vocal_chain.load(voice=v)["reverb"] == {**json.loads(sung)["reverb"], "on": False} for v in ("voice", "voice2")))

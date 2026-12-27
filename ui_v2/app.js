@@ -1204,7 +1204,14 @@
   }
 
   // ---- Everything together ----
-  function draw() { drawWindows(); drawRecording(); drawRecordView(); drawTakes(); drawMixing(); drawSpatial(); drawFilm(); drawExport(); drawChat(); drawDrawer(); }
+  /** In every window: whether the live sound is in the headphones. */
+  function drawMonitor() {
+    const muted = S().monitor === false, b = $('nav-monitor');
+    text(b, muted ? 'MONITOR MUTED' : 'MUTE MONITOR');
+    pressed(b, muted, 'is-muted');
+  }
+
+  function draw() { drawMonitor(); drawWindows(); drawRecording(); drawRecordView(); drawTakes(); drawMixing(); drawSpatial(); drawFilm(); drawExport(); drawChat(); drawDrawer(); }
 
   /** Moving along the time line: shown at once, sent when the finger lets go. */
   function scrubber(e) {
@@ -1353,6 +1360,10 @@
     on('rv-btn-mark', mark);
     on('rv-btn-menu', () => openDrawer('menu'));
     on('badge-record', () => show('mixing'));
+    on('nav-monitor', () => {
+      const next = !S().monitor;
+      act(() => sound.setMonitor(next), next ? 'You hear your live sound again' : 'Your live sound is out of the headphones. Recording and the call go on.');
+    });
     on('btn-talk-mode', () => {
       const next = !S().talk;
       act(() => sound.setTalkMode(next), next ? 'Talk mode ON — reverb disabled on voice tracks.' : 'Talk mode OFF — voice reverb restored.');

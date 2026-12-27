@@ -3,7 +3,7 @@ import re
 import threading
 
 SAME = {"record": "record", "stop": "stop", "play": "play", "pause": "pause", "seek": "seek", "stop_play": "stop_play", "delete": "delete",
-        "guitar": "guitar", "drums": "drums", "remix": "remix", "remix/set": "remix_set", "remix/save": "remix_save", "mics": "mics", "talk": "talk", "mics/match": "mics_match",
+        "guitar": "guitar", "drums": "drums", "remix": "remix", "remix/set": "remix_set", "remix/save": "remix_save", "mics": "mics", "talk": "talk", "monitor": "monitor", "mics/match": "mics_match",
         **{"tune/" + w: "tune_" + w for w in ("start", "again", "cancel", "hear", "adjust", "save", "use", "delete")}}
 LIVE = {"marshall": (-30, 12), "acoustic": (-30, 12), "drums": (-40, 0)}         # dB limits of the live mix
 lock = threading.RLock()        # a question of the page must not see half of a solo
@@ -40,7 +40,7 @@ def alone(app):
 
 def state(app):
     m = app.mic_state()
-    return {**fast(app), "takes": app.takes.list(), "mix": app.mix(), "mics": m, "talk": m["talk"], "tune": app.tuner.state(), "solo": alone(app), **app.meters.info}
+    return {**fast(app), "takes": app.takes.list(), "mix": app.mix(), "mics": m, "talk": m["talk"], "monitor": app.monitoring(), "tune": app.tuner.state(), "solo": alone(app), **app.meters.info}
 
 
 def get(app, what):

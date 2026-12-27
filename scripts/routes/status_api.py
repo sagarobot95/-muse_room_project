@@ -80,6 +80,8 @@ def state(app):
         look, text = "page", "LISTENING ONLY"
     if app.call.read()["on"] and not running:
         text = "CALL MODE"
+    if not running and not app.monitoring():
+        text = "MONITOR MUTED"
     with os.scandir(app.TAKES) as found:
         count = sum(d.is_dir() for d in found) - running
     lut = app.look.read()["lut"]
